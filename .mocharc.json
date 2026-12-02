@@ -1,5 +1,5 @@
 {
   "extension": ["ts"],
-  "loader": "ts-node/esm",
+  "node-option": ["import=tsx"],
   "spec": "test/**/*.tests.ts"
 }

@@ -37,7 +37,7 @@
     "lint": "oxlint . && oxfmt --check .",
     "lint:fix": "oxlint --fix . && oxfmt --write .",
     "prepublishOnly": "npm run test:build",
-    "test": "NODE_NO_WARNINGS=1 mocha",
+    "test": "mocha",
     "test:build": "npm run build && node scripts/test-build.cjs",
     "test:watch": "npm test -- --watch"
   },
@@ -54,7 +54,7 @@
     "oxfmt": "^0.81.0",
     "oxlint": "^1.96.0",
     "semantic-release": "26.0.1",
-    "ts-node": "^10.9.2",
+    "tsx": "^4.21.0",
     "typescript": "^7.0.2"
   },
   "browserslist": "> 0.5%, last 2 versions, Firefox ESR, not dead",
