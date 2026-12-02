@@ -49,13 +49,13 @@
     "@types/clone": "^2.1.4",
     "@types/json-schema": "^7.0.15",
     "@types/mocha": "^10.0.10",
-    "expect": "^29.3.1",
+    "expect": "^30.5.2",
     "mocha": "^12.0.3",
-    "oxfmt": "^0.74.0",
-    "oxlint": "^1.89.0",
-    "semantic-release": "25.0.9",
+    "oxfmt": "^0.81.0",
+    "oxlint": "^1.96.0",
+    "semantic-release": "26.0.1",
     "ts-node": "^10.9.2",
-    "typescript": "^6.0.2"
+    "typescript": "^7.0.2"
   },
   "browserslist": "> 0.5%, last 2 versions, Firefox ESR, not dead",
   "release": {
@@ -76,7 +76,7 @@
     "tagFormat": "${version}"
   },
   "engines": {
-    "node": ">=14.16",
-    "npm": ">=8"
+    "node": ">=20",
+    "npm": ">=10"
   }
 }
