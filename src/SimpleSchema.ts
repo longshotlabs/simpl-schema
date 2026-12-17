@@ -66,6 +66,16 @@ const propsThatCanBeFunction = [
   'skipRegExCheckForEmptyStrings'
 ]
 
+const propsThatCanBeFunctionSet = new Set(propsThatCanBeFunction)
+
+let globalSchemaExtendVersion = 0
+
+function makeKeyGenericFast(key: string): string | null {
+  if (typeof key !== 'string') return null
+  if (key.indexOf('.') === -1) return key
+  return MongoObject.makeKeyGeneric(key)
+}
+
 class SimpleSchema {
   public static debug?: boolean
   public static defaultLabel?: string
@@ -127,6 +137,10 @@ class SimpleSchema {
   private readonly _constructorOptions: SimpleSchemaOptions = {}
   private _docValidators: DocValidatorFunction[] = []
   private _firstLevelSchemaKeys: string[] = []
+  private _hasForeignSubSchemas = false
+  private _hasSubSchemas = false
+  private _objectKeysCache: Map<string, string[]> | null = null
+  private _objectKeysCacheVersion = -1
   private readonly _rawDefinition: SchemaDefinitionWithShorthand | null = null
   private _schema: ResolvedSchemaDefinition = {}
   private _schemaKeys: string[] = []
@@ -179,10 +193,12 @@ class SimpleSchema {
     key: string,
     func: (ssInstance: SimpleSchema, ancestor: string, ancestorGenericKey: string) => void
   ): void {
-    const genericKey = MongoObject.makeKeyGeneric(key)
-    if (genericKey == null) return
+    if (!this._hasSubSchemas) return
+    const genericKey = makeKeyGenericFast(key)
+    if (genericKey == null || genericKey.indexOf('.') === -1) return
 
     forEachKeyAncestor(genericKey, (ancestor) => {
+      if (!Object.prototype.hasOwnProperty.call(this._schema, ancestor)) return
       const def = this._schema[ancestor]
       if (def == null) return
       def.type.definitions.forEach((typeDef) => {
@@ -254,11 +270,16 @@ class SimpleSchema {
   schema(key?: string): ResolvedSchemaDefinition | StandardSchemaKeyDefinition | null {
     if (key == null) return this._schema
 
-    const genericKey = MongoObject.makeKeyGeneric(key)
-    let keySchema = genericKey == null ? null : this._schema[genericKey]
+    const genericKey = makeKeyGenericFast(key)
+    let keySchema: StandardSchemaKeyDefinition | null | undefined =
+      genericKey == null
+        ? null
+        : Object.prototype.hasOwnProperty.call(this._schema, genericKey)
+          ? this._schema[genericKey]
+          : undefined
 
     // If not defined in this schema, see if it's defined in a subschema
-    if (keySchema == null) {
+    if (keySchema == null && this._hasSubSchemas) {
       let found = false
       this.forEachAncestorSimpleSchema(key, (simpleSchema, ancestor, subSchemaKey) => {
         if (!found) keySchema = simpleSchema.schema(subSchemaKey)
@@ -266,7 +287,7 @@ class SimpleSchema {
       })
     }
 
-    return keySchema
+    return keySchema as StandardSchemaKeyDefinition | null
   }
 
   /**
@@ -280,15 +301,20 @@ class SimpleSchema {
   schemas(key: string): StandardSchemaKeyDefinition[] {
     const schemas: StandardSchemaKeyDefinition[] = []
 
-    const genericKey = MongoObject.makeKeyGeneric(key)
-    const keySchema = genericKey == null ? null : this._schema[genericKey]
+    const genericKey = makeKeyGenericFast(key)
+    const keySchema =
+      genericKey != null && Object.prototype.hasOwnProperty.call(this._schema, genericKey)
+        ? this._schema[genericKey]
+        : null
     if (keySchema != null) schemas.push(keySchema)
 
     // See if it's defined in any subschema
-    this.forEachAncestorSimpleSchema(key, (simpleSchema, ancestor, subSchemaKey) => {
-      const keyDef = simpleSchema.schema(subSchemaKey)
-      if (keyDef != null) schemas.push(keyDef)
-    })
+    if (this._hasSubSchemas) {
+      this.forEachAncestorSimpleSchema(key, (simpleSchema, ancestor, subSchemaKey) => {
+        const keyDef = simpleSchema.schema(subSchemaKey)
+        if (keyDef != null) schemas.push(keyDef)
+      })
+    }
 
     return schemas
   }
@@ -372,12 +398,13 @@ class SimpleSchema {
     propList?: string[] | null,
     functionContext: Record<string, unknown> = {}
   ): StandardSchemaKeyDefinitionWithSimpleTypes {
-    const getPropIterator = (obj: Record<string, any>, newObj: Record<string, any>) => {
-      return (prop: string): void => {
-        if (Array.isArray(propList) && !propList.includes(prop)) return
+    const hasPropList = Array.isArray(propList)
+    const copyProps = (obj: Record<string, any>, newObj: Record<string, any>): void => {
+      for (const prop of Object.keys(obj)) {
+        if (hasPropList && !propList.includes(prop)) continue
         const val = obj[prop]
         // For any options that support specifying a function, evaluate the functions
-        if (propsThatCanBeFunction.includes(prop) && typeof val === 'function') {
+        if (typeof val === 'function' && propsThatCanBeFunctionSet.has(prop)) {
           newObj[prop] = val.call({
             key,
             ...functionContext
@@ -396,7 +423,7 @@ class SimpleSchema {
       type: []
     }
 
-    Object.keys(schemaKeyDefinition).forEach(getPropIterator(schemaKeyDefinition, result))
+    copyProps(schemaKeyDefinition, result)
 
     // Resolve all the types and convert to a normal array to make it easier to use.
     if (Array.isArray(schemaKeyDefinition.type?.definitions)) {
@@ -404,7 +431,7 @@ class SimpleSchema {
         const newTypeDef: SchemaKeyDefinitionWithOneType = {
           type: String // will be overwritten
         }
-        Object.keys(typeDef).forEach(getPropIterator(typeDef, newTypeDef))
+        copyProps(typeDef, newTypeDef)
         return newTypeDef
       })
     }
@@ -530,14 +557,18 @@ class SimpleSchema {
    * @returns True if key is in a black box object
    */
   keyIsInBlackBox(key: string): boolean {
-    const genericKey = MongoObject.makeKeyGeneric(key)
+    if (typeof key !== 'string' || key.indexOf('.') === -1) return false
+    if (this._blackboxKeys.size === 0 && !this._hasSubSchemas) return false
+
+    const genericKey = makeKeyGenericFast(key)
     if (genericKey == null) return false
 
     let isInBlackBox = false
     forEachKeyAncestor(genericKey, (ancestor, remainder) => {
+      if (isInBlackBox) return
       if (this._blackboxKeys.has(ancestor)) {
         isInBlackBox = true
-      } else {
+      } else if (this._hasSubSchemas) {
         const testKeySchema = this.schema(ancestor)
         if (testKeySchema != null) {
           testKeySchema.type.definitions.forEach((typeDef) => {
@@ -554,35 +585,95 @@ class SimpleSchema {
   // by other explicitly allowed keys.
   // The key string should have $ in place of any numeric array positions.
   allowsKey(key: string): boolean {
-    // Loop through all keys in the schema
-    return this._schemaKeys.some((loopKey) => {
-      // If the schema key is the test key, it's allowed.
-      if (loopKey === key) return true
+    if (typeof key !== 'string') return false
 
-      const compare1 = key.slice(0, loopKey.length + 2)
-      const compare2 = compare1.slice(0, -1)
+    // Direct match in this schema
+    if (Object.prototype.hasOwnProperty.call(this._schema, key)) return true
 
-      // Blackbox and subschema checks are needed only if key starts with
-      // loopKey + a dot
-      if (compare2 !== `${loopKey}.`) return false
+    // Ancestor checks only apply to dot-delimited keys when blackbox keys or subschemas exist
+    if (key.indexOf('.') === -1) return false
+    if (this._blackboxKeys.size === 0 && !this._hasSubSchemas) return false
+
+    let allowed = false
+    forEachKeyAncestor(key, (ancestor, remainder) => {
+      if (allowed || remainder.length === 0) return
 
       // Black box handling
-      if (this._blackboxKeys.has(loopKey)) {
+      if (this._blackboxKeys.has(ancestor)) {
         // If the test key is the black box key + ".$", then the test
         // key is NOT allowed because black box keys are by definition
         // only for objects, and not for arrays.
-        return compare1 !== `${loopKey}.$`
+        if (remainder[0] !== '$') allowed = true
+        return
       }
 
       // Subschemas
-      let allowed = false
-      const subKey = key.slice(loopKey.length + 1)
-      this.schema(loopKey)?.type.definitions.forEach((typeDef) => {
-        if (!SimpleSchema.isSimpleSchema(typeDef.type)) return
-        if ((typeDef.type as SimpleSchema).allowsKey(subKey)) allowed = true
-      })
-      return allowed
+      if (this._hasSubSchemas && Object.prototype.hasOwnProperty.call(this._schema, ancestor)) {
+        const ancestorSchema = this._schema[ancestor]
+        for (const typeDef of ancestorSchema.type.definitions) {
+          if (!SimpleSchema.isSimpleSchema(typeDef.type)) continue
+          if ((typeDef.type as SimpleSchema).allowsKey(remainder)) {
+            allowed = true
+            return
+          }
+        }
+      }
     })
+
+    return allowed
+  }
+
+  private _getObjectKeysMap(): Map<string, string[]> {
+    // Only cache when no foreign (duck-typed from another package copy) subschemas exist,
+    // since foreign subschema .extend() calls cannot bump our module's global version counter.
+    const canUseCache = !this._hasForeignSubSchemas
+    if (
+      canUseCache &&
+      this._objectKeysCache !== null &&
+      (!this._hasSubSchemas || this._objectKeysCacheVersion === globalSchemaExtendVersion)
+    ) {
+      return this._objectKeysCache
+    }
+
+    let foundForeignSubSchema = false
+    const objectKeysMap = new Map<string, string[]>()
+    const setObjectKeys = (curSchema: ResolvedSchemaDefinition, schemaParentKey?: string): void => {
+      for (const rawFieldName of Object.keys(curSchema)) {
+        const definition = curSchema[rawFieldName]
+        const fieldName =
+          schemaParentKey != null ? `${schemaParentKey}.${rawFieldName}` : rawFieldName
+        const lastDot = fieldName.lastIndexOf('.')
+        if (lastDot !== -1 && fieldName.slice(-2) !== '.$') {
+          const parentKey = fieldName.slice(0, lastDot)
+          let children = objectKeysMap.get(parentKey)
+          if (children === undefined) {
+            children = []
+            objectKeysMap.set(parentKey, children)
+          }
+          children.push(fieldName.slice(lastDot + 1))
+        }
+
+        // If the current field is a nested SimpleSchema,
+        // iterate over the child fields and cache their properties as well
+        for (const { type } of definition.type.definitions) {
+          if (SimpleSchema.isSimpleSchema(type)) {
+            if (!(type instanceof SimpleSchema)) {
+              foundForeignSubSchema = true
+            }
+            setObjectKeys((type as SimpleSchema)._schema, fieldName)
+          }
+        }
+      }
+    }
+
+    setObjectKeys(this._schema)
+    if (!foundForeignSubSchema && !this._hasForeignSubSchemas) {
+      this._objectKeysCache = objectKeysMap
+      this._objectKeysCacheVersion = globalSchemaExtendVersion
+    } else {
+      this._objectKeysCache = null
+    }
+    return objectKeysMap
   }
 
   /**
@@ -596,31 +687,8 @@ class SimpleSchema {
   objectKeys(keyPrefix?: string): string[] {
     if (keyPrefix == null) return this._firstLevelSchemaKeys
 
-    const objectKeys: Record<string, string[]> = {}
-    const setObjectKeys = (curSchema: ResolvedSchemaDefinition, schemaParentKey?: string): void => {
-      Object.keys(curSchema).forEach((fieldName) => {
-        const definition = curSchema[fieldName]
-        fieldName = schemaParentKey != null ? `${schemaParentKey}.${fieldName}` : fieldName
-        if (fieldName.includes('.') && fieldName.slice(-2) !== '.$') {
-          const parentKey = fieldName.slice(0, fieldName.lastIndexOf('.'))
-          const parentKeyWithDot = `${parentKey}.`
-          objectKeys[parentKeyWithDot] = objectKeys[parentKeyWithDot] ?? []
-          objectKeys[parentKeyWithDot].push(fieldName.slice(fieldName.lastIndexOf('.') + 1))
-        }
-
-        // If the current field is a nested SimpleSchema,
-        // iterate over the child fields and cache their properties as well
-        definition.type.definitions.forEach(({ type }) => {
-          if (SimpleSchema.isSimpleSchema(type)) {
-            setObjectKeys((type as SimpleSchema)._schema, fieldName)
-          }
-        })
-      })
-    }
-
-    setObjectKeys(this._schema)
-
-    return objectKeys[`${keyPrefix}.`] ?? []
+    const keys = this._getObjectKeysMap().get(keyPrefix)
+    return keys !== undefined ? [...keys] : []
   }
 
   /**
@@ -715,6 +783,11 @@ class SimpleSchema {
     this._autoValues = []
     this._blackboxKeys = new Set()
     this._firstLevelSchemaKeys = []
+    this._hasForeignSubSchemas = false
+    this._hasSubSchemas = false
+    this._objectKeysCache = null
+    this._objectKeysCacheVersion = -1
+    globalSchemaExtendVersion += 1
 
     // Update all of the information cached on the instance
     this._schemaKeys.forEach((fieldName) => {
@@ -734,12 +807,20 @@ class SimpleSchema {
       }
 
       // Keep list of all blackbox keys for passing to MongoObject constructor
+      // and track nested subschemas for cache invalidation / fast paths
       // XXX For now if any oneOf type is blackbox, then the whole field is.
+      let isBlackbox = false
       for (const oneOfDef of definition.type.definitions) {
         // XXX If the type is SS.Any, also consider it a blackbox
-        if (oneOfDef.blackbox === true || oneOfDef.type === SimpleSchema.Any) {
+        if (!isBlackbox && (oneOfDef.blackbox === true || oneOfDef.type === SimpleSchema.Any)) {
           this._blackboxKeys.add(fieldName)
-          break
+          isBlackbox = true
+        }
+        if (SimpleSchema.isSimpleSchema(oneOfDef.type)) {
+          this._hasSubSchemas = true
+          if (!(oneOfDef.type instanceof SimpleSchema)) {
+            this._hasForeignSubSchemas = true
+          }
         }
       }
 

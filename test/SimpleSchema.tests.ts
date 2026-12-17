@@ -1186,4 +1186,198 @@ describe('SimpleSchema', function () {
     // If keys option would be respected, there should not be any validation errors
     expect(context.validationErrors().length).toBe(0)
   })
+
+  describe('performance & cache edge cases (#506, #501)', function () {
+    it('supports foreign duck-typed subschemas without throwing or stale objectKeys cache', function () {
+      const inner = new SimpleSchema({ a: String })
+      // Simulate a SimpleSchema instance from another package copy (fails instanceof SimpleSchema)
+      const foreign = Object.assign(Object.create(null), {
+        _schema: inner.schema(),
+        _schemaKeys: ['a'],
+        _firstLevelSchemaKeys: ['a'],
+        _blackboxKeys: new Set<string>(),
+        _validators: [],
+        _docValidators: [],
+        allowsKey: (k: string) => inner.allowsKey(k),
+        blackboxKeys: () => inner.blackboxKeys(),
+        getDefinitions: (...args: Parameters<SimpleSchema['getDefinitions']>) =>
+          inner.getDefinitions(...args),
+        keyIsInBlackBox: (k: string) => inner.keyIsInBlackBox(k),
+        objectKeys: (k?: string) => inner.objectKeys(k),
+        schema: (k?: string) => (k == null ? inner.schema() : inner.schema(k)),
+        schemas: (k: string) => inner.schemas(k)
+      })
+
+      const parent = new SimpleSchema({ c: foreign as unknown as SimpleSchema })
+      expect(parent.objectKeys('c')).toEqual(['a'])
+
+      const ctx = parent.newContext()
+      expect(ctx.validate({ c: { a: 'ok' } })).toBe(true)
+
+      // Mutating the foreign schema afterwards must still be reflected by parent.objectKeys
+      inner.extend({ b: Number })
+      foreign._schema = inner.schema()
+      foreign._firstLevelSchemaKeys = ['a', 'b']
+      expect(parent.objectKeys('c')).toEqual(['a', 'b'])
+      expect(ctx.validate({ c: { a: 'ok', b: 42 } })).toBe(true)
+    })
+
+    it('invalidates objectKeys cache when nested child, grandchild, or diamond subschemas are extended', function () {
+      const grandChild = new SimpleSchema({ leaf: String })
+      const child = new SimpleSchema({ gc: grandChild })
+      const parent = new SimpleSchema({ left: child, right: child })
+
+      expect(parent.objectKeys('left')).toEqual(['gc'])
+      expect(parent.objectKeys('left.gc')).toEqual(['leaf'])
+      expect(parent.objectKeys('right.gc')).toEqual(['leaf'])
+
+      // Extend grandchild after parent construction
+      grandChild.extend({ extraLeaf: Number })
+      expect(parent.objectKeys('left.gc')).toEqual(['leaf', 'extraLeaf'])
+      expect(parent.objectKeys('right.gc')).toEqual(['leaf', 'extraLeaf'])
+      expect(parent.allowsKey('right.gc.extraLeaf')).toBe(true)
+
+      // Extend child with a new subschema afterwards
+      const lateSub = new SimpleSchema({ z: Boolean })
+      child.extend({ late: lateSub })
+      expect(parent.objectKeys('left')).toEqual(['gc', 'late'])
+      expect(parent.objectKeys('left.late')).toEqual(['z'])
+      expect(parent.objectKeys('right.late')).toEqual(['z'])
+      expect(
+        parent.newContext().validate({
+          left: { gc: { leaf: 'a', extraLeaf: 1 }, late: { z: true } },
+          right: { gc: { leaf: 'b', extraLeaf: 2 }, late: { z: false } }
+        })
+      ).toBe(true)
+
+      // Extend parent with another field reusing the same subschema
+      parent.extend({ third: child })
+      expect(parent.objectKeys('third.gc')).toEqual(['leaf', 'extraLeaf'])
+    })
+
+    it('handles objectKeys edge cases and prevents external mutation of cache', function () {
+      const schema = new SimpleSchema({
+        a: Object,
+        'a.b': Array,
+        'a.b.$': Object,
+        'a.b.$.c': String
+      })
+
+      expect(schema.objectKeys('')).toEqual([])
+      expect(schema.objectKeys('a.')).toEqual([])
+      expect(schema.objectKeys('a.b.$')).toEqual(['c'])
+      expect(schema.objectKeys('toString')).toEqual([])
+      expect(schema.objectKeys('constructor')).toEqual([])
+
+      const returned = schema.objectKeys('a')
+      returned.push('mutated')
+      expect(schema.objectKeys('a')).toEqual(['b'])
+    })
+
+    it('handles allowsKey edge cases including trailing dots, prototype keys, and non-strings', function () {
+      const sub = new SimpleSchema({ inner: String })
+      const deepSub = new SimpleSchema({ nested: sub })
+      const schema = new SimpleSchema({
+        bb: { type: Object, blackbox: true },
+        mixed: SimpleSchema.oneOf(sub, Object),
+        deep: deepSub,
+        arr: Object,
+        'arr.1': sub
+      })
+
+      expect(schema.allowsKey('bb.')).toBe(false)
+      expect(schema.allowsKey('bb.$')).toBe(false)
+      expect(schema.allowsKey('bb.$foo')).toBe(false)
+      expect(schema.allowsKey('bb.foo')).toBe(true)
+      expect(schema.allowsKey('bb.foo.')).toBe(true)
+      expect(schema.allowsKey('bb.foo.$')).toBe(true)
+      expect(schema.allowsKey('mixed.inner')).toBe(true)
+      expect(schema.allowsKey('deep.nested.inner')).toBe(true)
+      expect(schema.allowsKey('arr.1.inner')).toBe(true)
+      expect(schema.allowsKey('toString')).toBe(false)
+      expect(schema.allowsKey('constructor')).toBe(false)
+      expect(schema.allowsKey('hasOwnProperty')).toBe(false)
+      // @ts-expect-error runtime non-string check
+      expect(schema.allowsKey(null)).toBe(false)
+      // @ts-expect-error runtime non-string check
+      expect(schema.allowsKey(5)).toBe(false)
+    })
+
+    it('rejects prototype keys safely and preserves schema() missing-key contract', function () {
+      const schema = new SimpleSchema({
+        a: String,
+        sub: new SimpleSchema({ x: String })
+      })
+
+      expect(schema.schema('missing')).toBeUndefined()
+      expect(schema.schema('sub.missing')).toBeUndefined()
+      expect(schema.schema('toString')).toBeUndefined()
+      expect(schema.schema('constructor.x')).toBeUndefined()
+
+      const ctx = schema.newContext()
+      expect(ctx.validate({ a: 'ok', sub: { x: 'ok' }, toString: 'bad' })).toBe(false)
+      expect(
+        ctx
+          .validationErrors()
+          .some(
+            (e) => e.name === 'toString' && e.type === SimpleSchema.ErrorTypes.KEY_NOT_IN_SCHEMA
+          )
+      ).toBe(true)
+
+      const renameCtx = schema.newContext()
+      expect(renameCtx.validate({ $rename: { a: 5 } }, { modifier: true })).toBe(false)
+      expect(renameCtx.validationErrors()[0]?.type).toBe(SimpleSchema.ErrorTypes.KEY_NOT_IN_SCHEMA)
+    })
+
+    it('preserves validator order and primitive/odd-value traversal behavior', function () {
+      const order: string[] = []
+      const schema = new SimpleSchema({
+        field: {
+          type: String,
+          custom() {
+            order.push('custom')
+          }
+        },
+        obj: { type: Object },
+        'obj.req': { type: String }
+      })
+      schema.addValidator(function () {
+        order.push('instance')
+      })
+
+      const ctx = schema.newContext()
+      expect(ctx.validate({ field: 'hello', obj: { req: 'yes' } })).toBe(true)
+      expect(order).toEqual(['custom', 'instance', 'instance', 'instance'])
+
+      // Required object missing -> null/undefined still triggers nested required errors
+      expect(ctx.validate({ field: 'hello', obj: undefined })).toBe(false)
+      expect(ctx.validationErrors().some((e) => e.name === 'obj.req')).toBe(true)
+
+      // Odd values on String field fail expectedType consistently
+      const simple = new SimpleSchema({ s: String })
+      const simpleCtx = simple.newContext()
+      for (const odd of [
+        new Date(),
+        new Uint8Array([1, 2]),
+        () => {},
+        Object.create(null),
+        Symbol('x')
+      ]) {
+        expect(simpleCtx.validate({ s: odd })).toBe(false)
+        expect(simpleCtx.validationErrors()[0]?.type).toBe(SimpleSchema.ErrorTypes.EXPECTED_TYPE)
+      }
+    })
+
+    it('validates a 5,000-property schema quickly without quadratic degradation (#506)', function () {
+      const def: Record<string, { type: StringConstructor; label: string }> = {}
+      const doc: Record<string, string> = {}
+      for (let i = 0; i < 5000; i++) {
+        def[`prop${i}`] = { type: String, label: `Prop ${i}` }
+        doc[`prop${i}`] = `Value ${i}`
+      }
+      const schema = new SimpleSchema(def, { requiredByDefault: false })
+      const ctx = schema.newContext()
+      expect(ctx.validate(doc)).toBe(true)
+    })
+  })
 })
