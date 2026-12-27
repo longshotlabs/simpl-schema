@@ -472,12 +472,22 @@ class SimpleSchema {
     if (genericKey == null) throw new Error(`Unable to make a generic key for ${key}`)
     const searchString = `${genericKey}.`
 
-    const mergedSchema = this.mergedSchema()
-    Object.keys(mergedSchema).forEach((k) => {
-      if (k.indexOf(searchString) === 0) {
-        newSchemaDef[k.slice(searchString.length)] = mergedSchema[k]
-      }
-    })
+    const collect = (schema: SimpleSchema, prefix: string): void => {
+      schema._schemaKeys.forEach((field) => {
+        const path = prefix + field
+        const definition = schema._schema[field]
+        if (path.startsWith(searchString)) {
+          // A nested SimpleSchema already owns its children. Copying them too
+          // would define the same fields twice in the scoped schema.
+          newSchemaDef[path.slice(searchString.length)] = definition
+        } else if (searchString.startsWith(`${path}.`)) {
+          definition.type.definitions.forEach(({ type }) => {
+            if (SimpleSchema.isSimpleSchema(type)) collect(type as SimpleSchema, `${path}.`)
+          })
+        }
+      })
+    }
+    collect(this, '')
 
     return this._copyWithSchema(newSchemaDef)
   }

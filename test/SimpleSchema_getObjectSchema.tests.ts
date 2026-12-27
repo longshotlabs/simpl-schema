@@ -100,6 +100,31 @@ describe('SimpleSchema', function () {
       })
     })
 
+    it('keeps nested subschemas when extracting a subschema', function () {
+      const options = new SimpleSchema({ label: String })
+      const field = new SimpleSchema({ name: String, options })
+      const schema = new SimpleSchema({ field })
+
+      const scoped = schema.getObjectSchema('field')
+      expect(scoped.mergedSchema()).toEqual(field.mergedSchema())
+      expect(scoped.newContext().validate({ name: 'Color', options: { label: 'Red' } })).toBe(true)
+      expect(scoped.newContext().validate({ name: 'Color', options: { label: 42 } })).toBe(false)
+    })
+
+    it('keeps subschemas and dotted keys when extracting an array item by index', function () {
+      const schema = new SimpleSchema({
+        rows: Array,
+        'rows.$': Object,
+        'rows.$.details': Object,
+        'rows.$.details.name': String,
+        'rows.$.options': new SimpleSchema({ enabled: Boolean })
+      })
+
+      const row = schema.getObjectSchema('rows.0')
+      expect(Object.keys(row.schema())).toEqual(['details', 'details.name', 'options'])
+      expect(row.getObjectSchema('options').schema('enabled')).toBeDefined()
+    })
+
     it('subschema', function () {
       const schema = new SimpleSchema({
         foo: new SimpleSchema({
