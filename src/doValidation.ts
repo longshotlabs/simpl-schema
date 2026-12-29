@@ -74,6 +74,7 @@ function doValidation({
       for (const field of fields) {
         const fieldErrors = validateField({
           affectedKey: field.key,
+          extendedCustomContext,
           keysToValidate,
           obj,
           op,
@@ -88,6 +89,7 @@ function doValidation({
     }
   } else {
     const fieldErrors = validateField({
+      extendedCustomContext,
       keysToValidate,
       obj,
       schema,

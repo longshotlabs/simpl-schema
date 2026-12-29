@@ -926,7 +926,7 @@ As a convenience, you may pass an array of objects to the `validate` function an
 
 - `modifier`: Are you validating a Mongo modifier object? False by default.
 - `upsert`: Are you validating a Mongo modifier object potentially containing upsert operators? False by default.
-- `extendedCustomContext`: This object will be added to the `this` context in any custom validation functions that are run during validation. See the [Custom Validation](#custom-validation) section.
+- `extendedCustomContext`: This object will be added to the `this` context in any custom validation functions, whole-document validators, and [function properties](#function-properties) that are run during validation. See the [Custom Validation](#custom-validation) section.
 - `ignore`: An array of validation error types (in SimpleSchema.ErrorTypes enum) to ignore.
 - `keys`: An array of keys to validate. If not provided, revalidates the entire object.
 
