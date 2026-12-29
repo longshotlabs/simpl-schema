@@ -1055,4 +1055,40 @@ describe('autoValue', function () {
     expect(schema1.clean({})).toEqual({ obj: {} })
     expect(schema2.clean({})).toEqual({ obj: { b: 1 } })
   })
+
+  it('provides the documented context properties', function () {
+    const contexts: any[] = []
+    const schema = new SimpleSchema({
+      top: {
+        type: String,
+        optional: true,
+        autoValue(this: any) {
+          contexts.push(this)
+        }
+      },
+      items: Array,
+      'items.$': new SimpleSchema({
+        name: {
+          type: String,
+          autoValue(this: any) {
+            contexts.push(this)
+          }
+        }
+      })
+    })
+
+    const doc = { items: [{ name: 'a' }] }
+    schema.clean(doc)
+    expect(contexts).toHaveLength(2)
+    expect(contexts).toMatchObject([
+      { genericKey: 'top', isInArrayItemObject: false, isInSubObject: false, key: 'top', obj: doc },
+      {
+        genericKey: 'items.$.name',
+        isInArrayItemObject: true,
+        isInSubObject: true,
+        key: 'items.0.name',
+        obj: doc
+      }
+    ])
+  })
 })

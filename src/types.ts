@@ -230,7 +230,11 @@ export interface CommonContext {
 
 export interface AutoValueContext extends CommonContext, CustomAutoValueContext {
   closestSubschemaFieldName: string | null
+  genericKey: string
+  isInArrayItemObject: boolean
+  isInSubObject: boolean
   isUpsert: boolean
+  obj: any
   unset: () => void
 }
 

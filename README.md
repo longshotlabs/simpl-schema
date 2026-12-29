@@ -799,6 +799,7 @@ An `autoValue` function `this` context provides a variety of properties and meth
 - `this.isInSubObject`: True if we're traversing an object that's somewhere within another object.
 - `this.isModifier`: True if this is running on a MongoDB [update document](https://www.mongodb.com/docs/drivers/node/current/fundamentals/crud/write-operations/change-a-document/) (also known as "modifier" object).
 - `this.isSet`: True if the field is already set in the document
+- `this.isUpsert`: True if this is running on a MongoDB update document for an upsert, i.e., the `isUpsert` clean option is `true`.
 - `this.key`: The schema key for which the autoValue is running. This is usually known, but if your autoValue function is shared among various keys or if your schema is used as a subschema in another schema, this can be useful.
 - `this.obj`: The full object.
 - `this.operator`: If isSet = true and isUpdate = true, this contains the name of the update operator in the update document in which this field is being changed. For example, if the update document were `{$set: {name: "Alice"}}`, in the autoValue function for the `name` field, `this.isSet` would be true, `this.value` would be "Alice", and `this.operator` would be "$set".
