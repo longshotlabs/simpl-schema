@@ -17,4 +17,31 @@ describe('ValidationContext', function () {
       schema.validate([{ name: 'Bill' }, {}])
     }).toThrow('Name is required')
   })
+
+  it('keeps only the first error per key unless multipleErrorsPerKey is true', function () {
+    const schema = new SimpleSchema({
+      password: {
+        type: String,
+        custom() {
+          this.addValidationErrors([
+            { name: this.key, type: 'tooShort', value: this.value },
+            { name: this.key, type: 'needsDigit', value: this.value }
+          ])
+          return false
+        }
+      }
+    })
+    const context = schema.newContext()
+    const types = (): string[] => context.validationErrors().map(({ type }) => type)
+
+    context.validate({ password: 'a' })
+    expect(types()).toEqual(['tooShort'])
+
+    context.validate({ password: 'a' }, { multipleErrorsPerKey: true })
+    expect(types()).toEqual(['tooShort', 'needsDigit'])
+    expect(context.getErrorForKey('password')?.type).toBe('tooShort')
+
+    context.validate({ password: 'a' }, { multipleErrorsPerKey: true, ignore: ['tooShort'] })
+    expect(types()).toEqual(['needsDigit'])
+  })
 })

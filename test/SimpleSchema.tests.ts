@@ -814,6 +814,7 @@ describe('SimpleSchema', function () {
         extendAutoValueContext: {},
         filter: true,
         getAutoValues: true,
+        removeDisallowedValues: false,
         removeEmptyStrings: true,
         removeNullsFromArrays: false,
         trimStrings: true
@@ -845,6 +846,7 @@ describe('SimpleSchema', function () {
         extendAutoValueContext: {},
         filter: false,
         getAutoValues: true,
+        removeDisallowedValues: false,
         removeEmptyStrings: true,
         removeNullsFromArrays: false,
         trimStrings: true

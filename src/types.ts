@@ -70,6 +70,12 @@ export interface CleanOptions {
    */
   mutate?: boolean
   /**
+   * Should cleaning remove values that are not in the `allowedValues` list for the field?
+   * This is skipped for fields where `allowedValues` is a function.
+   * @default false
+   */
+  removeDisallowedValues?: boolean
+  /**
    * Should cleaning remove keys in a normal object or a $set object where the value is an empty string?
    * @default true
    */
@@ -101,6 +107,11 @@ export type GetErrorMessageFn = (error: ValidationError, label: string | null) =
 export interface SimpleSchemaOptions {
   clean?: CleanOptions
   defaultLabel?: string
+  /**
+   * This object will be added to the `this` context of validation functions every time
+   * this schema is used for validation. The `validate` option with the same name takes precedence.
+   */
+  extendedCustomContext?: CustomValidatorContext
   getErrorMessage?: GetErrorMessageFn
   humanizeAutoLabels?: boolean
   keepRawDefinition?: boolean
@@ -208,6 +219,11 @@ export interface ValidationOptions {
   keys?: string[]
   modifier?: boolean
   mongoObject?: any
+  /**
+   * Keep every error for each key rather than only the first one?
+   * @default false
+   */
+  multipleErrorsPerKey?: boolean
   upsert?: boolean
 }
 

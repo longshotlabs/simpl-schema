@@ -20,6 +20,7 @@ interface DoValidationProps {
   isUpsert: boolean
   keysToValidate?: string[]
   mongoObject?: MongoObject
+  multipleErrorsPerKey?: boolean
   obj: any
   schema: SimpleSchema
   validationContext: ValidationContext
@@ -32,6 +33,7 @@ function doValidation({
   isUpsert,
   keysToValidate,
   mongoObject,
+  multipleErrorsPerKey = false,
   obj,
   schema,
   validationContext
@@ -120,6 +122,7 @@ function doValidation({
   return validationErrors.filter((errObj) => {
     // Remove error types the user doesn't care about
     if (ignoreTypes?.includes(errObj.type) === true) return false
+    if (multipleErrorsPerKey) return true
     // Make sure there is only one error per fieldName
     if (addedFieldNames.has(errObj.name)) return false
 

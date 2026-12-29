@@ -822,7 +822,21 @@ Any other return value will be used as the field's value. You may also return sp
 
 ### Function Properties
 
-You may have noticed that many of the rule properties can be set to functions that return the value. If you do this, the `this` context within those functions will have the following properties:
+You may have noticed that many of the rule properties can be set to functions that return the value. Do not use arrow functions if you need `this`, because arrow functions do not have their own `this` context. This also applies to `autoValue` and `custom` functions.
+
+```js
+const schema = new SimpleSchema({
+  country: String,
+  state: {
+    type: String,
+    optional() {
+      return this.field('country').value !== 'US'
+    }
+  }
+})
+```
+
+The `this` context within those functions will have the following properties:
 
 - `this.field()`: Use this method to get information about other fields. Pass a field name (schema key) as the only argument. The return object will have `isSet`, `value`, and `operator` properties for that field.
 - `this.genericKey`: The generic schema key for which the autoValue is running (`$` in place of actual array index).
@@ -949,6 +963,9 @@ This works only when calling `validate` on a `SimpleSchema` instance. A validati
 - `extendedCustomContext`: This object will be added to the `this` context in any custom validation functions, whole-document validators, and [function properties](#function-properties) that are run during validation. See the [Custom Validation](#custom-validation) section.
 - `ignore`: An array of validation error types (in SimpleSchema.ErrorTypes enum) to ignore.
 - `keys`: An array of keys to validate. If not provided, revalidates the entire object.
+- `multipleErrorsPerKey`: Keep every validation error for each key? False by default, which keeps only the first error for each key. `keyErrorMessage()` always returns the message for the first error.
+
+If you want to use the same `extendedCustomContext` every time, or if you don't call `validate()` yourself, set `extendedCustomContext` in the SimpleSchema constructor options instead. If you set it in both places, they are merged and properties passed to `validate()` take precedence.
 
 ### Validating and Throwing ValidationErrors
 
@@ -1179,6 +1196,7 @@ The `clean` function takes the object to be cleaned as its first argument and th
   - Strings that are "true" or "false" are converted to Boolean if the schema expects a Boolean
   - Numbers are converted to Boolean if the schema expects a Boolean, with 0 being `false` and all other numbers being `true`
   - Non-array values are converted to a one-item array if the schema expects an Array
+- `removeDisallowedValues`: Remove values that are not in the `allowedValues` list for the field? False by default. Fields where `allowedValues` is a function are skipped.
 - `removeEmptyStrings`: Remove keys in normal object or $set where the value is an empty string? True by default.
 - `trimStrings`: Remove all leading and trailing spaces from string values? True by default.
 - `getAutoValues`: Run `autoValue` functions and inject automatic and `defaultValue` values? True by default.

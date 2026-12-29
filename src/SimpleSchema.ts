@@ -86,6 +86,7 @@ class SimpleSchema {
    */
   public static supportedConstructorOptions = new Set([
     'clean',
+    'extendedCustomContext',
     'getErrorMessage',
     'humanizeAutoLabels',
     'keepRawDefinition',
@@ -106,6 +107,7 @@ class SimpleSchema {
     'isUpsert',
     'mongoObject',
     'mutate',
+    'removeDisallowedValues',
     'removeEmptyStrings',
     'removeNullsFromArrays',
     'trimStrings'
@@ -121,6 +123,7 @@ class SimpleSchema {
       extendAutoValueContext: {},
       filter: true,
       getAutoValues: true,
+      removeDisallowedValues: false,
       removeEmptyStrings: true,
       removeNullsFromArrays: false,
       trimStrings: true
