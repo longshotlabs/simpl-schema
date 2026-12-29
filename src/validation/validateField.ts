@@ -69,7 +69,10 @@ function shouldCheckValue({
   return true
 }
 
+const BASE_FIELD_VALIDATORS = [requiredValidator, typeValidator, allowedValuesValidator]
+
 function makeGenericKeyOrThrow(key: string): string {
+  if (key.indexOf('.') === -1) return key
   const genericKey = MongoObject.makeKeyGeneric(key)
   if (genericKey == null) throw new Error(`Failed to get generic key for key "${key}"`)
   return genericKey
@@ -198,16 +201,21 @@ export default function validateField(props: ValidateFieldProps): ValidationErro
 
           // Order of these validators is important
           const customFieldValidator = nonAnyTypeDefinition.custom
-          const fieldValidators = [
-            requiredValidator,
-            typeValidator,
-            allowedValuesValidator,
-            ...(customFieldValidator == null ? [] : [customFieldValidator]),
-            // @ts-expect-error It's fine to access private method from here
-            ...schema._validators,
-            // @ts-expect-error It's fine to access private method from here
-            ...SimpleSchema._validators
-          ]
+          // @ts-expect-error It's fine to access private method from here
+          const instanceValidators = schema._validators
+          // @ts-expect-error It's fine to access private method from here
+          const globalValidators = SimpleSchema._validators
+          const fieldValidators =
+            customFieldValidator == null &&
+            instanceValidators.length === 0 &&
+            globalValidators.length === 0
+              ? BASE_FIELD_VALIDATORS
+              : [
+                  ...BASE_FIELD_VALIDATORS,
+                  ...(customFieldValidator == null ? [] : [customFieldValidator]),
+                  ...instanceValidators,
+                  ...globalValidators
+                ]
 
           const fieldValidationErrorsForThisType = []
           for (const fieldValidator of fieldValidators) {
@@ -312,6 +320,12 @@ export default function validateField(props: ValidateFieldProps): ValidationErro
     }
   }
 
+  // Fast-path primitive leaf values: neither null/undefined conversion nor object traversal applies
+  const isNullOrUndefined = val === undefined || val === null
+  if (!isNullOrUndefined && !isObjectWeShouldTraverse(val)) {
+    return fieldValidationErrors
+  }
+
   // If affectedKeyGeneric is undefined due to this being the first run of this
   // function, objectKeys will return the top-level keys.
   const childKeys = schema.objectKeys(affectedKeyGeneric ?? undefined)
@@ -319,10 +333,7 @@ export default function validateField(props: ValidateFieldProps): ValidationErro
   // Temporarily convert missing objects to empty objects
   // so that the looping code will be called and required
   // descendent keys can be validated.
-  if (
-    (val === undefined || val === null) &&
-    (def == null || (def.optional !== true && childKeys.length > 0))
-  ) {
+  if (isNullOrUndefined && (def == null || (def.optional !== true && childKeys.length > 0))) {
     val = {}
   }
 
