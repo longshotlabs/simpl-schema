@@ -4,16 +4,29 @@ import { MongoObject } from 'mongo-object'
 import convertToProperType from './clean/convertToProperType.js'
 import setAutoValues from './clean/setAutoValues.js'
 import { SimpleSchema } from './SimpleSchema.js'
-import { CleanOptions, NodeContext } from './types.js'
+import { CleanOptions, NodeContext, SchemaKeyDefinitionWithOneType } from './types.js'
 import { isEmptyObject, looksLikeModifier } from './utility/index.js'
 import { isValueTypeValid } from './validation/typeValidator/index.js'
 
 const operatorsToIgnoreValue = ['$unset', '$currentDate']
+const operatorsThatSetValue = ['$set', '$setOnInsert', '$push', '$addToSet']
 
 function log(message: string): void {
   if (SimpleSchema.debug === true) {
     console.debug(message)
   }
+}
+
+/**
+ * Is there a list of allowed values that does not include this value? Always
+ * `false` when the list is a function because it may need validation context.
+ */
+function isDisallowedValue(
+  allowedValues: SchemaKeyDefinitionWithOneType['allowedValues'],
+  value: unknown
+): boolean {
+  if (allowedValues instanceof Set) return !allowedValues.has(value)
+  return Array.isArray(allowedValues) && !allowedValues.includes(value)
 }
 
 /**
@@ -55,6 +68,7 @@ function clean(
   if (
     cleanOptions.filter === true ||
     cleanOptions.autoConvert === true ||
+    cleanOptions.removeDisallowedValues === true ||
     cleanOptions.removeEmptyStrings === true ||
     cleanOptions.trimStrings === true
   ) {
@@ -145,7 +159,19 @@ function clean(
                 mongoObject.setValueForPosition(p, '')
               }
             }
+            return
           }
+        }
+
+        // Remove values that are not allowed
+        if (
+          cleanOptions.removeDisallowedValues === true &&
+          (this.operator == null || operatorsThatSetValue.includes(this.operator)) &&
+          val !== null &&
+          defs !== undefined &&
+          defs.every(({ allowedValues }) => isDisallowedValue(allowedValues, val))
+        ) {
+          this.remove()
         }
       },
       { endPointsOnly: false }

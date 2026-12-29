@@ -44,4 +44,26 @@ describe('SimpleSchema - extendedCustomContext', function () {
     schema.newContext().validate({ items: [{ name: 'a' }] }, options)
     expect(seen).toEqual(['admin', 'admin'])
   })
+
+  it('can be set in constructor options and overridden when validating', function () {
+    let seen: unknown[] = []
+    const schema = new SimpleSchema(
+      {
+        name: {
+          type: String,
+          custom(this: any) {
+            seen = [this.role, this.source]
+            return undefined
+          }
+        }
+      },
+      { extendedCustomContext: { role: 'user', source: 'constructor' } }
+    )
+
+    schema.validate({ name: 'a' })
+    expect(seen).toEqual(['user', 'constructor'])
+
+    schema.pick('name').validate({ name: 'a' }, options)
+    expect(seen).toEqual(['admin', 'constructor'])
+  })
 })

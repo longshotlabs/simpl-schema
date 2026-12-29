@@ -89,6 +89,7 @@ export default class ValidationContext {
       keys: keysToValidate,
       modifier: isModifier = false,
       mongoObject,
+      multipleErrorsPerKey = false,
       upsert: isUpsert = false
     }: ValidationOptions = {}
   ): boolean {
@@ -111,12 +112,17 @@ export default class ValidationContext {
     }
 
     const validationErrors = doValidation({
-      extendedCustomContext,
+      extendedCustomContext: {
+        // @ts-expect-error okay to use internal within the pkg
+        ...this._simpleSchema._constructorOptions.extendedCustomContext,
+        ...extendedCustomContext
+      },
       ignoreTypes,
       isModifier,
       isUpsert,
       keysToValidate,
       mongoObject,
+      multipleErrorsPerKey,
       obj,
       schema: this._simpleSchema,
       validationContext: this
