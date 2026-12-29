@@ -1,14 +1,14 @@
 import type { JSONSchema7 } from 'json-schema'
 
 import { SimpleSchema } from './SimpleSchema.js'
-import { StandardSchemaKeyDefinition } from './types.js'
+import { SchemaKeyDefinitionWithOneType } from './types.js'
 
 const jsonSchemaVersion = 'https://json-schema.org/draft/2020-12/schema'
 
 function toJSArray(
   ss: SimpleSchema,
   key: string,
-  fieldDef: StandardSchemaKeyDefinition
+  fieldTypeDef: SchemaKeyDefinitionWithOneType
 ): JSONSchema7 | null {
   const itemSchema = fieldDefToJsonSchema(ss, `${key}.$`)
   if (itemSchema == null) return null
@@ -18,12 +18,13 @@ function toJSArray(
     items: itemSchema
   }
 
-  if (fieldDef.minCount !== undefined) {
-    arrayDef.minItems = fieldDef.minCount
+  // These may be functions at runtime, which we ignore
+  if (typeof fieldTypeDef.minCount === 'number') {
+    arrayDef.minItems = fieldTypeDef.minCount
   }
 
-  if (fieldDef.maxCount !== undefined) {
-    arrayDef.maxItems = fieldDef.maxCount
+  if (typeof fieldTypeDef.maxCount === 'number') {
+    arrayDef.maxItems = fieldTypeDef.maxCount
   }
 
   return arrayDef
@@ -82,8 +83,8 @@ function fieldDefToJsonSchema(ss: SimpleSchema, key: string): JSONSchema7 | null
         if (fieldTypeDef.min !== undefined && typeof fieldTypeDef.min !== 'function') {
           itemSchema.minLength = fieldTypeDef.min as number
         }
-        if (fieldTypeDef.regEx instanceof RegExp) {
-          itemSchema.pattern = String(fieldTypeDef.regEx)
+        if (fieldTypeDef.regEx instanceof RegExp && !/[ims]/.test(fieldTypeDef.regEx.flags)) {
+          itemSchema.pattern = fieldTypeDef.regEx.source
         }
         break
 
@@ -118,7 +119,7 @@ function fieldDefToJsonSchema(ss: SimpleSchema, key: string): JSONSchema7 | null
         break
 
       case Array:
-        itemSchema = toJSArray(ss, key, fieldDef)
+        itemSchema = toJSArray(ss, key, fieldTypeDef)
         break
 
       case Object:
@@ -162,6 +163,8 @@ function fieldDefToJsonSchema(ss: SimpleSchema, key: string): JSONSchema7 | null
  * Notes:
  * - Date fields will become string fields with built-in 'date-time' format.
  * - JSONSchema does not support minimum or maximum values for date fields
+ * - JSONSchema does not support regular expression flags, so `regEx` is ignored if it has
+ *   the `i`, `m`, or `s` flag
  * - Custom validators are ignored
  * - Field definition properties that are a function are ignored
  * - Custom objects are treated as regular objects
