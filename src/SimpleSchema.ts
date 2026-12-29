@@ -489,7 +489,11 @@ class SimpleSchema {
     }
     collect(this, '')
 
-    return this._copyWithSchema(newSchemaDef)
+    const objectSchema = this._copyWithSchema(newSchemaDef)
+    // These were written for the whole document rather than for this object
+    objectSchema._validators = []
+    objectSchema._docValidators = []
+    return objectSchema
   }
 
   // Returns an array of all the autovalue functions, including those in subschemas all the
@@ -642,7 +646,9 @@ class SimpleSchema {
    */
   _copyWithSchema(schema: SchemaDefinition): SimpleSchema {
     const cl = new SimpleSchema(schema, { ...this._constructorOptions })
-    cl._cleanOptions = this._cleanOptions
+    cl._cleanOptions = { ...this._cleanOptions }
+    cl._validators = [...this._validators]
+    cl._docValidators = [...this._docValidators]
     return cl
   }
 
