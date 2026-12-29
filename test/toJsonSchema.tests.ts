@@ -82,7 +82,7 @@ it('converts a SimpleSchema instance to a JSONSchema Document', () => {
       },
       email: {
         type: 'string',
-        pattern: '/bar/'
+        pattern: 'bar'
       },
       maxZero: {
         type: 'integer',
@@ -118,7 +118,7 @@ it('converts a SimpleSchema instance to a JSONSchema Document', () => {
         type: 'string',
         maxLength: 20,
         minLength: 10,
-        pattern: '/^[a-z0-9_]+$/'
+        pattern: '^[a-z0-9_]+$'
       },
       minMaxStringArray: {
         items: {
@@ -126,6 +126,8 @@ it('converts a SimpleSchema instance to a JSONSchema Document', () => {
           maxLength: 20,
           minLength: 10
         },
+        maxItems: 2,
+        minItems: 1,
         type: 'array'
       },
       minZero: {
@@ -250,5 +252,50 @@ it('converts oneOf to anyOf', () => {
       }
     },
     required: ['item']
+  })
+})
+
+it('converts minCount and maxCount to minItems and maxItems', () => {
+  const schema = new SimpleSchema({
+    both: { type: Array, minCount: 1, maxCount: 3 },
+    'both.$': String,
+    zero: { type: Array, minCount: 0, maxCount: 0 },
+    'zero.$': String,
+    calculated: { type: Array, minCount: () => 1, maxCount: () => 3 } as any,
+    'calculated.$': String,
+    oneOf: SimpleSchema.oneOf({ type: Array, maxCount: 2 }, String),
+    'oneOf.$': String
+  })
+
+  const items = { type: 'string' }
+  expect(toJsonSchema(schema).properties).toEqual({
+    both: { type: 'array', items, minItems: 1, maxItems: 3 },
+    zero: { type: 'array', items, minItems: 0, maxItems: 0 },
+    // Function properties are ignored
+    calculated: { type: 'array', items },
+    oneOf: { anyOf: [{ type: 'array', items, maxItems: 2 }, { type: 'string' }] }
+  })
+})
+
+it('converts regEx to a pattern without delimiters or flags', () => {
+  const schema = new SimpleSchema({
+    simple: /^b$/,
+    slash: /^a\/b$/,
+    global: /^b$/g,
+    unicode: /^\p{L}$/u,
+    ignoreCase: /^b$/i,
+    multiline: /^b$/m,
+    dotAll: /^.$/s
+  })
+
+  expect(toJsonSchema(schema).properties).toEqual({
+    simple: { type: 'string', pattern: '^b$' },
+    slash: { type: 'string', pattern: '^a\\/b$' },
+    global: { type: 'string', pattern: '^b$' },
+    unicode: { type: 'string', pattern: '^\\p{L}$' },
+    // JSONSchema has no equivalent for flags that change what matches
+    ignoreCase: { type: 'string' },
+    multiline: { type: 'string' },
+    dotAll: { type: 'string' }
   })
 })
