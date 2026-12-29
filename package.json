@@ -42,11 +42,9 @@
     "test:watch": "npm test -- --watch"
   },
   "dependencies": {
-    "clone": "^2.1.2",
     "mongo-object": "^3.1.0"
   },
   "devDependencies": {
-    "@types/clone": "^2.1.4",
     "@types/json-schema": "^7.0.15",
     "@types/mocha": "^10.0.10",
     "expect": "^30.5.2",

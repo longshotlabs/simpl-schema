@@ -1,11 +1,10 @@
-import clone from 'clone'
 import { MongoObject } from 'mongo-object'
 
 import convertToProperType from './clean/convertToProperType.js'
 import setAutoValues from './clean/setAutoValues.js'
 import { SimpleSchema } from './SimpleSchema.js'
 import { CleanOptions, NodeContext, SchemaKeyDefinitionWithOneType } from './types.js'
-import { isEmptyObject, looksLikeModifier } from './utility/index.js'
+import { clone, isEmptyObject, looksLikeModifier } from './utility/index.js'
 import { isValueTypeValid } from './validation/typeValidator/index.js'
 
 const operatorsToIgnoreValue = ['$unset', '$currentDate']
