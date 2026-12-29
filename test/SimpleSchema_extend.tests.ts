@@ -3,6 +3,16 @@ import { expect } from 'expect'
 import { SimpleSchema } from '../src/SimpleSchema.js'
 import expectErrorOfTypeLength from './helpers/expectErrorOfTypeLength.js'
 
+const getSchemas = (): { base: SimpleSchema; sub: SimpleSchema } => {
+  const sub = new SimpleSchema({ bar: { type: Boolean, optional: true } })
+  const base = new SimpleSchema({
+    foo: sub,
+    list: { type: Array, optional: true },
+    'list.$': sub
+  })
+  return { base, sub }
+}
+
 describe('SimpleSchema - Extend Schema', function () {
   it('supports extending with no type', function () {
     const schema = new SimpleSchema({
@@ -329,5 +339,88 @@ describe('SimpleSchema - Extend Schema', function () {
     })
 
     expect(schema.getAllowedValuesForKey('list.$.name')).toEqual(['a', 'b', 'c'])
+  })
+
+  describe('keys in subschemas', function () {
+    it('can override and add keys without changing the original subschema', function () {
+      const { base, sub } = getSchemas()
+      base.extend({
+        'foo.bar': { defaultValue: false },
+        'foo.added': [String],
+        'list.$.added': Number
+      })
+
+      expect(base.clean({ foo: {} })).toEqual({ foo: { bar: false } })
+      expect(base.get('foo.bar', 'optional')).toBe(true)
+      expect(base.objectKeys('foo')).toEqual(['bar', 'added'])
+      expect(base.objectKeys('list.$')).toEqual(['bar', 'added'])
+
+      const context = base.newContext()
+      expect(context.validate({ foo: { added: ['a'] }, list: [{ added: 1 }] })).toBe(true)
+      expect(context.validate({ foo: { added: [1] }, list: [{}] })).toBe(false)
+      expect(context.validationErrors().map(({ name }) => name)).toEqual([
+        'foo.added.0',
+        'list.0.added'
+      ])
+
+      expect(sub.objectKeys()).toEqual(['bar'])
+      expect(sub.get('bar', 'defaultValue')).toBe(undefined)
+    })
+
+    it('can extend deeply nested subschemas', function () {
+      const inner = new SimpleSchema({ a: String })
+      const schema = new SimpleSchema({ outer: new SimpleSchema({ inner }) })
+      schema.extend({ 'outer.inner.b': String })
+      expect(schema.objectKeys('outer.inner')).toEqual(['a', 'b'])
+      expect(inner.objectKeys()).toEqual(['a'])
+    })
+  })
+
+  it('can change constructor options', function () {
+    const schema = new SimpleSchema({ a: String })
+    schema.extend(
+      { b: String },
+      {
+        clean: { trimStrings: false },
+        getErrorMessage: () => 'custom message',
+        requiredByDefault: false
+      }
+    )
+
+    const context = schema.newContext()
+    context.validate({})
+    expect(context.validationErrors()).toEqual([{ name: 'a', type: 'required', value: undefined }])
+    expect(context.keyErrorMessage('a')).toBe('custom message')
+    expect(schema.clean({ a: ' x ' })).toEqual({ a: ' x ' })
+  })
+
+  it('updates rawDefinition', function () {
+    const definition = { a: { type: String, min: 1 }, b: String }
+    const schema = new SimpleSchema(definition, { keepRawDefinition: true })
+    schema.extend({ a: { max: 5 }, b: Number, c: String })
+    schema.extend(new SimpleSchema({ d: Date }, { keepRawDefinition: true }))
+
+    expect(schema.rawDefinition).toEqual({
+      a: { type: String, min: 1, max: 5 },
+      b: Number,
+      c: String,
+      d: Date
+    })
+    // Does not change the object that was passed in
+    expect(definition).toEqual({ a: { type: String, min: 1 }, b: String })
+
+    const fromInstance = new SimpleSchema(schema, { keepRawDefinition: true })
+    fromInstance.extend({ e: String })
+    expect(Object.keys(fromInstance.rawDefinition ?? {})).toEqual(['a', 'b', 'c', 'd', 'e'])
+    expect(new SimpleSchema({ a: String }).extend({ b: String }).rawDefinition).toBe(null)
+  })
+
+  it('get can return a property for any oneOf type', function () {
+    const schema = new SimpleSchema({
+      id: SimpleSchema.oneOf({ type: String, max: 10 }, { type: Number, max: 99 })
+    })
+    expect(schema.get('id', 'max')).toBe(10)
+    expect(schema.get('id', 'max', undefined, 1)).toBe(99)
+    expect(schema.get('id', 'max', undefined, 2)).toBe(undefined)
   })
 })

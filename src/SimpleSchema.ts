@@ -146,7 +146,7 @@ class SimpleSchema {
   private _hasSubSchemas = false
   private _objectKeysCache: Map<string, string[]> | null = null
   private _objectKeysCacheVersion = -1
-  private readonly _rawDefinition: SchemaDefinitionWithShorthand | null = null
+  private _rawDefinition: SchemaDefinitionWithShorthand | null = null
   private _schema: ResolvedSchemaDefinition = {}
   private _schemaKeys: string[] = []
   // Named validation contexts
@@ -161,11 +161,7 @@ class SimpleSchema {
     }
     delete this._constructorOptions.clean // stored separately below
 
-    Object.getOwnPropertyNames(this._constructorOptions).forEach((opt) => {
-      if (!SimpleSchema.supportedConstructorOptions.has(opt)) {
-        console.warn(`Unsupported "${opt}" option passed to SimpleSchema constructor`)
-      }
-    })
+    warnAboutUnsupportedOptions(this._constructorOptions)
 
     // Schema-level defaults for cleaning
     this._cleanOptions = {
@@ -188,7 +184,8 @@ class SimpleSchema {
   }
 
   /**
-  /* @returns The entire raw schema definition passed in the constructor
+  /* @returns The entire raw schema definition passed in the constructor, plus any keys
+  /*   added by calling `extend`
   */
   get rawDefinition(): SchemaDefinitionWithShorthand | null {
     return this._rawDefinition
@@ -768,9 +765,15 @@ class SimpleSchema {
    * Extends (mutates) this schema with another schema, key by key.
    *
    * @param schema The schema or schema definition to extend onto this one
+   * @param options Constructor options to change on this schema. Options that affect how
+   *   definitions are processed, such as `requiredByDefault`, apply only to the keys
+   *   being added.
    * @returns The SimpleSchema instance (chainable)
    */
-  extend(schema: SimpleSchema | PartialSchemaDefinitionWithShorthand = {}): SimpleSchema {
+  extend(
+    schema: SimpleSchema | PartialSchemaDefinitionWithShorthand = {},
+    options: SimpleSchemaOptions = {}
+  ): SimpleSchema {
     if (Array.isArray(schema)) {
       throw new Error(
         'You may not pass an array of schemas to the SimpleSchema constructor or to extend()'
@@ -788,6 +791,12 @@ class SimpleSchema {
       schemaObj = expandShorthand(schema as SchemaDefinitionWithShorthand)
     }
 
+    const { clean: cleanOptions, ...constructorOptions } = options
+    warnAboutUnsupportedOptions(constructorOptions)
+    Object.assign(this._cleanOptions, cleanOptions)
+    Object.assign(this._constructorOptions, constructorOptions)
+
+    schemaObj = this._extendSubschemas(schemaObj)
     const schemaKeys = Object.keys(schemaObj)
     const combinedKeys = new Set([...Object.keys(this._schema), ...schemaKeys])
 
@@ -884,7 +893,69 @@ class SimpleSchema {
       }
     })
 
+    if (this._rawDefinition != null) {
+      this._rawDefinition = mergeRawDefinitions(
+        this._rawDefinition,
+        schema as SchemaDefinitionWithShorthand
+      )
+    }
+
     return this
+  }
+
+  /**
+   * Finds keys that belong to an object that this schema already defines using a subschema,
+   * and extends a copy of that subschema with them. The original subschema is not changed
+   * because other schemas may use it.
+   *
+   * @param schemaObj The definitions being added to this schema
+   * @returns The definitions that still need to be added to this schema
+   */
+  private _extendSubschemas(schemaObj: SchemaDefinition): SchemaDefinition {
+    if (!this._hasSubSchemas) return schemaObj
+
+    const remaining: SchemaDefinition = {}
+    const subschemaDefinitions = new Map<string, SchemaDefinition>()
+
+    for (const [key, definition] of Object.entries(schemaObj)) {
+      let subschemaKey: string | undefined
+      forEachKeyAncestor(key, (ancestor) => {
+        // If the parent is also being redefined, then this key belongs with the new definition
+        if (
+          !Object.prototype.hasOwnProperty.call(schemaObj, ancestor) &&
+          Object.prototype.hasOwnProperty.call(this._schema, ancestor) &&
+          getOnlySubschema(this._schema[ancestor]) !== null
+        ) {
+          subschemaKey = ancestor
+        }
+      })
+
+      if (subschemaKey === undefined) {
+        remaining[key] = definition
+      } else {
+        const definitions = subschemaDefinitions.get(subschemaKey) ?? {}
+        definitions[key.slice(subschemaKey.length + 1)] = definition
+        subschemaDefinitions.set(subschemaKey, definitions)
+      }
+    }
+
+    for (const [key, definitions] of subschemaDefinitions) {
+      const definition = this._schema[key]
+      const subschema = getOnlySubschema(definition) as SimpleSchema
+      const newSubschema = subschema.clone().extend(definitions)
+      this._schema[key] = {
+        ...definition,
+        type: new SimpleSchemaGroup(
+          ...definition.type.definitions.map((typeDefinition) =>
+            typeDefinition.type === subschema
+              ? { ...typeDefinition, type: newSubschema }
+              : typeDefinition
+          )
+        )
+      }
+    }
+
+    return remaining
   }
 
   getAllowedValuesForKey(key: string): any[] | null {
@@ -1056,12 +1127,14 @@ class SimpleSchema {
    * @param key The schema key, specific or generic.
    * @param prop Name of the property to get for that schema key
    * @param functionContext The `this` context to use if prop is a function
+   * @param oneOfIndex If the field has multiple types, the index of the one to get the property for
    * @returns The property value
    */
   get(
     key: string,
     prop: keyof StandardSchemaKeyDefinitionWithSimpleTypes | keyof StandardSchemaKeyDefinition,
-    functionContext?: Record<string, unknown>
+    functionContext?: Record<string, unknown>,
+    oneOfIndex: number = 0
   ): any {
     const def = this.getDefinition(key, ['type', prop], functionContext)
 
@@ -1071,7 +1144,7 @@ class SimpleSchema {
       return def[prop as keyof StandardSchemaKeyDefinitionWithSimpleTypes]
     }
 
-    const oneType = def.type[0]
+    const oneType = def.type[oneOfIndex]
     if (oneType === SimpleSchema.Any) return undefined
 
     return (oneType as SchemaKeyDefinitionWithOneType)?.[prop as keyof StandardSchemaKeyDefinition]
@@ -1426,6 +1499,52 @@ function checkAndScrubDefinition(
       definition.label = inflectedLabel(fieldName, options.humanizeAutoLabels)
     }
   }
+}
+
+function warnAboutUnsupportedOptions(options: SimpleSchemaOptions): void {
+  Object.getOwnPropertyNames(options).forEach((opt) => {
+    if (!SimpleSchema.supportedConstructorOptions.has(opt)) {
+      console.warn(`Unsupported "${opt}" option passed to SimpleSchema constructor`)
+    }
+  })
+}
+
+/**
+ * @returns The subschema that a definition has as its type. Returns `null` if there isn't one
+ *   or if there are multiple, in which case it's not clear which one a key belongs to.
+ */
+function getOnlySubschema(definition: StandardSchemaKeyDefinition): SimpleSchema | null {
+  const subschemas = definition.type.definitions.filter(({ type }) =>
+    SimpleSchema.isSimpleSchema(type)
+  )
+  return subschemas.length === 1 ? (subschemas[0].type as SimpleSchema) : null
+}
+
+// A SimpleSchema instance may be used in place of a definition object
+function getRawDefinition(
+  definition: SimpleSchema | SchemaDefinitionWithShorthand
+): SchemaDefinitionWithShorthand {
+  if (!SimpleSchema.isSimpleSchema(definition)) return definition as SchemaDefinitionWithShorthand
+  const schema = definition as SimpleSchema
+  return schema.rawDefinition == null ? schema.schema() : getRawDefinition(schema.rawDefinition)
+}
+
+/**
+ * Merges raw definitions the same way that `extend` does. If a key is in both and both
+ * definitions are longhand, their properties are merged.
+ */
+function mergeRawDefinitions(
+  current: SchemaDefinitionWithShorthand,
+  added: SchemaDefinitionWithShorthand
+): SchemaDefinitionWithShorthand {
+  const merged = { ...getRawDefinition(current) }
+  for (const [key, definition] of Object.entries(getRawDefinition(added))) {
+    merged[key] =
+      MongoObject.isBasicObject(merged[key]) && MongoObject.isBasicObject(definition)
+        ? { ...(merged[key] as object), ...(definition as SchemaKeyDefinitionWithOneType) }
+        : definition
+  }
+  return merged
 }
 
 function getPickOrOmit(type: 'pick' | 'omit') {
