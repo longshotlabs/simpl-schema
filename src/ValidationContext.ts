@@ -97,6 +97,13 @@ export default class ValidationContext {
       throw new Error('The first argument of validate() must be an object')
     }
 
+    // A context tracks the errors for a single object
+    if (Array.isArray(obj)) {
+      throw new Error(
+        'The first argument of validate() must be an object, not an array. To validate an array of objects, call validate() on the SimpleSchema instance or validate each object separately.'
+      )
+    }
+
     if (!isModifier && looksLikeModifier(obj)) {
       throw new Error(
         'When the validation object contains mongo operators, you must set the modifier option to true'

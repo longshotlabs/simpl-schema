@@ -920,6 +920,8 @@ This method returns `true` only if all the specified schema keys and their desce
 
 As a convenience, you may pass an array of objects to the `validate` function and SimpleSchema will validate them all. The first error found will cause the whole array to be considered invalid. The array itself is not validated, so validation will pass if it is empty and field names will not begin with `$`.
 
+This works only when calling `validate` on a `SimpleSchema` instance. A validation context tracks the errors for a single object, so calling `validate` on a context with an array throws an error.
+
 ### Validation Options
 
 `validate()` accepts the following options:
