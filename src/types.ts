@@ -51,8 +51,8 @@ export interface CleanOptions {
    */
   getAutoValues?: boolean
   /**
-   * Is the object being cleaned a MongoDB modifier document?
-   * @default false
+   * Is the object being cleaned a MongoDB modifier document? By default, this is true
+   * if any top-level key starts with `$` and is not defined in the schema.
    */
   isModifier?: boolean
   /**

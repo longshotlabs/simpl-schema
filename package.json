@@ -43,7 +43,7 @@
   },
   "dependencies": {
     "clone": "^2.1.2",
-    "mongo-object": "^3.0.7"
+    "mongo-object": "^3.1.0"
   },
   "devDependencies": {
     "@types/clone": "^2.1.4",

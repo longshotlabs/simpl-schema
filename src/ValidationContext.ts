@@ -105,9 +105,9 @@ export default class ValidationContext {
       )
     }
 
-    if (!isModifier && looksLikeModifier(obj)) {
+    if (!isModifier && looksLikeModifier(obj, this._simpleSchema)) {
       throw new Error(
-        'When the validation object contains mongo operators, you must set the modifier option to true'
+        'When the validation object contains mongo operators, you must set the modifier option to true. If a key that starts with $ is not an operator, add it to the schema.'
       )
     }
 

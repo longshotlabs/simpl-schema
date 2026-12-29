@@ -958,7 +958,7 @@ This works only when calling `validate` on a `SimpleSchema` instance. A validati
 
 `validate()` accepts the following options:
 
-- `modifier`: Are you validating a Mongo modifier object? False by default.
+- `modifier`: Are you validating a Mongo modifier object? False by default. When this is false, top-level keys that start with `$` must be defined in the schema. Otherwise an error is thrown, because the object is probably a modifier.
 - `upsert`: Are you validating a Mongo modifier object potentially containing upsert operators? False by default.
 - `extendedCustomContext`: This object will be added to the `this` context in any custom validation functions, whole-document validators, and [function properties](#function-properties) that are run during validation. See the [Custom Validation](#custom-validation) section.
 - `ignore`: An array of validation error types (in SimpleSchema.ErrorTypes enum) to ignore.
@@ -1188,7 +1188,7 @@ You can call `simpleSchemaInstance.clean()` or `simpleSchemaValidationContextIns
 The `clean` function takes the object to be cleaned as its first argument and the following optional options as its second argument:
 
 - `mutate`: The object is copied before being cleaned. If you don't mind mutating the object you are cleaning, you can pass `mutate: true` to get better performance.
-- `isModifier`: Is the first argument a modifier object? False by default.
+- `isModifier`: Is the first argument a modifier object? By default, this is `true` if any top-level key starts with `$` and isn't defined in the schema. Set it to `false` if the object is never a modifier, so that any other `$` keys are treated as normal keys.
 - `filter`: `true` by default. If `true`, removes any keys not explicitly or implicitly allowed by the schema, which prevents errors being thrown for those keys during validation.
 - `autoConvert`: `true` by default. If `true`, helps eliminate unnecessary validation messages by automatically converting values where possible.
   - Non-string values are converted to a String if the schema expects a String

@@ -103,7 +103,10 @@ export default function validateField(props: ValidateFieldProps): ValidationErro
   let mongoObject: MongoObject
   function getFieldInfo<ValueType>(key: string): FieldInfo<ValueType> {
     // Create mongoObject if necessary, cache for speed
-    if (mongoObject === undefined) mongoObject = new MongoObject(obj, schema.blackboxKeys())
+    // There is always an operator when validating a modifier
+    if (mongoObject === undefined) {
+      mongoObject = new MongoObject(obj, schema.blackboxKeys(), { isModifier: op !== null })
+    }
 
     const keyInfo = mongoObject.getInfoForKey(key) ?? {
       operator: null,
