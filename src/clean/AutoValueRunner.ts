@@ -2,7 +2,7 @@ import clone from 'clone'
 import { MongoObject } from 'mongo-object'
 
 import { AutoValueContext, AutoValueFunction, FieldInfo } from '../types.js'
-import { getParentOfKey } from '../utility/index.js'
+import { createParentSchemaContext, getParentOfKey } from '../utility/index.js'
 
 interface AutoValueRunnerOptions {
   closestSubschemaFieldName: string
@@ -11,6 +11,7 @@ interface AutoValueRunnerOptions {
   isModifier: boolean
   isUpsert: boolean
   mongoObject: MongoObject
+  subschemaFieldNames?: string[]
 }
 
 interface RunForPositionProps {
@@ -46,7 +47,8 @@ export default class AutoValueRunner {
       func,
       isModifier,
       isUpsert,
-      mongoObject
+      mongoObject,
+      subschemaFieldNames = []
     } = this.options
 
     // If already called for this key, skip it
@@ -67,11 +69,20 @@ export default class AutoValueRunner {
 
     const genericKey = MongoObject.makeKeyGeneric(affectedKey) ?? affectedKey
 
+    // Change generic keys to specific keys, which have the same number of pieces
+    const keyPieces = affectedKey.split('.')
+    const subschemaKeys = subschemaFieldNames.map((name) =>
+      keyPieces.slice(0, name.split('.').length).join('.')
+    )
+    const schemaPrefix =
+      subschemaKeys.length > 0 ? `${subschemaKeys[subschemaKeys.length - 1]}.` : ''
+
     const autoValueContext: AutoValueContext = {
       closestSubschemaFieldName:
         closestSubschemaFieldName.length > 0 ? closestSubschemaFieldName : null,
       field(fName: string) {
-        return getFieldInfo(mongoObject, closestSubschemaFieldName + fName)
+        // A leading dot used to be necessary within a subschema
+        return getFieldInfo(mongoObject, schemaPrefix + fName.replace(/^\./, ''))
       },
       genericKey,
       isInArrayItemObject: getParentOfKey(genericKey).endsWith('.$'),
@@ -85,6 +96,10 @@ export default class AutoValueRunner {
       parentField() {
         return parentFieldInfo
       },
+      parentSchema: createParentSchemaContext(
+        (key) => getFieldInfo(mongoObject, key),
+        subschemaKeys
+      ),
       siblingField(fName: string) {
         return getFieldInfo(mongoObject, fieldParentName + fName)
       },

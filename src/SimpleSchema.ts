@@ -548,12 +548,15 @@ class SimpleSchema {
         result.push(
           ...(typeDef.type as SimpleSchema)
             .autoValueFunctions()
-            .map(({ func, fieldName, closestSubschemaFieldName }) => {
+            .map(({ func, fieldName, closestSubschemaFieldName, subschemaFieldNames = [] }) => {
               return {
                 func,
                 fieldName: `${key}.${fieldName}`,
                 closestSubschemaFieldName:
-                  closestSubschemaFieldName.length > 0 ? `${key}.${closestSubschemaFieldName}` : key
+                  closestSubschemaFieldName.length > 0
+                    ? `${key}.${closestSubschemaFieldName}`
+                    : key,
+                subschemaFieldNames: [key, ...subschemaFieldNames.map((name) => `${key}.${name}`)]
               }
             })
         )

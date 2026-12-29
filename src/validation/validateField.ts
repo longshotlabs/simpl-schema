@@ -4,13 +4,20 @@ import { SimpleSchema, ValidationContext } from '../SimpleSchema.js'
 import type {
   FieldInfo,
   FunctionPropContext,
+  ParentSchemaContext,
   SchemaKeyDefinitionWithOneType,
   StandardSchemaKeyDefinitionWithSimpleTypes,
   ValidationError,
   ValidatorContext
 } from '../types.js'
-import { appendAffectedKey, getParentOfKey, isObjectWeShouldTraverse } from '../utility/index.js'
+import {
+  appendAffectedKey,
+  createParentSchemaContext,
+  getParentOfKey,
+  isObjectWeShouldTraverse
+} from '../utility/index.js'
 import allowedValuesValidator from './allowedValuesValidator.js'
+import getSubschemaKeys from './getSubschemaKeys.js'
 import requiredValidator from './requiredValidator.js'
 import typeValidator from './typeValidator/index.js'
 
@@ -22,6 +29,7 @@ interface ValidateFieldProps {
   keysToValidate?: string[] | undefined
   obj: any
   op?: string | null
+  parentSchema?: ParentSchemaContext | null
   schema: SimpleSchema
   val: any
   validationContext: ValidationContext
@@ -91,6 +99,7 @@ export default function validateField(props: ValidateFieldProps): ValidationErro
     keysToValidate,
     obj,
     op = null,
+    parentSchema = null,
     schema,
     validationContext
   } = props
@@ -129,6 +138,9 @@ export default function validateField(props: ValidateFieldProps): ValidationErro
     const fieldParentNameWithEndDot = getParentOfKey(affectedKey, true)
     const fieldParentName = fieldParentNameWithEndDot.slice(0, -1)
 
+    // The key may be in a subschema of this schema if part of an object is being modified
+    const subschemaKeys = getSubschemaKeys(schema, affectedKey)
+
     const functionsContext: FunctionPropContext = {
       field(fName: string) {
         return getFieldInfo(fName)
@@ -144,6 +156,7 @@ export default function validateField(props: ValidateFieldProps): ValidationErro
       parentField() {
         return getFieldInfo(fieldParentName)
       },
+      parentSchema: createParentSchemaContext(getFieldInfo, subschemaKeys, parentSchema),
       siblingField(fName: string) {
         return getFieldInfo(fieldParentNameWithEndDot + fName)
       },
@@ -249,6 +262,11 @@ export default function validateField(props: ValidateFieldProps): ValidationErro
               keysToValidate,
               obj: val,
               op,
+              parentSchema: createParentSchemaContext(
+                getFieldInfo,
+                [...subschemaKeys, affectedKey],
+                parentSchema
+              ),
               schema: nonAnyTypeDefinition.type as SimpleSchema,
               val,
               validationContext

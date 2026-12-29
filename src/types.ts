@@ -25,6 +25,8 @@ export interface AutoValueFunctionDetails {
   closestSubschemaFieldName: string
   fieldName: string
   func: AutoValueFunction
+  /** Generic keys of all fields that have a subschema containing this field, outermost first */
+  subschemaFieldNames?: string[]
 }
 
 export type CustomAutoValueContext = Record<string, unknown>
@@ -245,6 +247,15 @@ export interface FieldInfo<ValueType> {
   value: ValueType
 }
 
+export interface ParentSchemaContext {
+  /** Gets info about a field in the parent schema */
+  field: <ValueType>(fieldName: string) => FieldInfo<ValueType>
+  /** The key, in the parent schema, of the field that has the subschema */
+  key: string
+  /** The parent of the parent schema, or `null` if it isn't used as a subschema */
+  parentSchema: ParentSchemaContext | null
+}
+
 export interface CommonContext {
   field: <ValueType>(fieldName: string) => FieldInfo<ValueType>
   isModifier: boolean
@@ -252,6 +263,8 @@ export interface CommonContext {
   key: string
   operator: string | null
   parentField: <ValueType>() => FieldInfo<ValueType>
+  /** The schema that has this schema as a subschema, or `null` if this isn't a subschema */
+  parentSchema: ParentSchemaContext | null
   siblingField: <ValueType>(fieldName: string) => FieldInfo<ValueType>
   value: any
 }
