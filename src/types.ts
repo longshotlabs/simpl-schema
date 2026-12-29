@@ -81,6 +81,12 @@ export interface CleanOptions {
    */
   removeEmptyStrings?: boolean
   /**
+   * Should cleaning remove keys in a normal object or a $set object where the value is `null`?
+   * This does not affect array items. Use `removeNullsFromArrays` for those.
+   * @default false
+   */
+  removeNulls?: boolean
+  /**
    * Should cleaning remove all null items from all arrays? Set to true only if you don't have any sparse arrays.
    * @default false
    */
@@ -214,6 +220,12 @@ export interface ValidationErrorResult {
 }
 
 export interface ValidationOptions {
+  /**
+   * Allow passing an array of objects to the `validate` method of a SimpleSchema instance?
+   * If `false`, an error is thrown for an array.
+   * @default true
+   */
+  allowArray?: boolean
   extendedCustomContext?: Record<string | number | symbol, unknown>
   ignore?: string[]
   keys?: string[]

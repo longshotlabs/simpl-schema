@@ -109,6 +109,7 @@ class SimpleSchema {
     'mutate',
     'removeDisallowedValues',
     'removeEmptyStrings',
+    'removeNulls',
     'removeNullsFromArrays',
     'trimStrings'
   ])
@@ -125,6 +126,7 @@ class SimpleSchema {
       getAutoValues: true,
       removeDisallowedValues: false,
       removeEmptyStrings: true,
+      removeNulls: false,
       removeNullsFromArrays: false,
       trimStrings: true
     },
@@ -911,7 +913,7 @@ class SimpleSchema {
   validate(obj: any, options: ValidationOptions = {}): void {
     // obj can be an array, in which case we validate each object in it and
     // throw as soon as one has an error
-    const objects = Array.isArray(obj) ? obj : [obj]
+    const objects = Array.isArray(obj) && options.allowArray !== false ? obj : [obj]
     objects.forEach((oneObj) => {
       const validationContext = this.newContext()
       const isValid = validationContext.validate(oneObj, options)

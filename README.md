@@ -958,6 +958,7 @@ This works only when calling `validate` on a `SimpleSchema` instance. A validati
 
 `validate()` accepts the following options:
 
+- `allowArray`: Set this to `false` to throw an error if an array is passed to the `validate` method of a SimpleSchema instance, or to a function returned by `validator()`. True by default, which [validates each object in the array](#validating-multiple-objects-in-an-array).
 - `modifier`: Are you validating a Mongo modifier object? False by default. When this is false, top-level keys that start with `$` must be defined in the schema. Otherwise an error is thrown, because the object is probably a modifier.
 - `upsert`: Are you validating a Mongo modifier object potentially containing upsert operators? False by default.
 - `extendedCustomContext`: This object will be added to the `this` context in any custom validation functions, whole-document validators, and [function properties](#function-properties) that are run during validation. See the [Custom Validation](#custom-validation) section.
@@ -1196,8 +1197,11 @@ The `clean` function takes the object to be cleaned as its first argument and th
   - Strings that are "true" or "false" are converted to Boolean if the schema expects a Boolean
   - Numbers are converted to Boolean if the schema expects a Boolean, with 0 being `false` and all other numbers being `true`
   - Non-array values are converted to a one-item array if the schema expects an Array
+  - If the schema allows multiple types, the first type that the value can be converted to is used
 - `removeDisallowedValues`: Remove values that are not in the `allowedValues` list for the field? False by default. Fields where `allowedValues` is a function are skipped.
 - `removeEmptyStrings`: Remove keys in normal object or $set where the value is an empty string? True by default.
+- `removeNulls`: Remove keys in normal object or $set where the value is `null`? False by default. In a $set, the key is moved to $unset. Array items are not affected.
+- `removeNullsFromArrays`: Remove `null` items from arrays? False by default.
 - `trimStrings`: Remove all leading and trailing spaces from string values? True by default.
 - `getAutoValues`: Run `autoValue` functions and inject automatic and `defaultValue` values? True by default.
 - `extendAutoValueContext`: This object will be added to the `this` context of autoValue functions. `extendAutoValueContext` can be used to give your `autoValue` functions additional valuable information, such as `userId`. (Note that operations done using the Collection2 package automatically add `userId` to the `autoValue` context already.)

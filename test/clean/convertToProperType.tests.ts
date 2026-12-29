@@ -1,6 +1,7 @@
 import { expect } from 'expect'
 
 import convertToProperType from '../../src/clean/convertToProperType.js'
+import { SimpleSchema } from '../../src/SimpleSchema.js'
 
 describe('convertToProperType', function () {
   it('convert string `false` to boolean value false', function () {
@@ -33,5 +34,16 @@ describe('convertToProperType', function () {
 
   it('does not try to convert null', function () {
     expect(convertToProperType(null, Array)).toBe(null)
+  })
+
+  it('uses the first oneOf type that the value can be converted to', function () {
+    const date = '2020-01-01T00:00:00.000Z'
+    const schema = new SimpleSchema({
+      a: SimpleSchema.oneOf(Number, Date),
+      b: SimpleSchema.oneOf(Number, Boolean),
+      c: SimpleSchema.oneOf(Number, String)
+    })
+    expect(schema.clean({ a: '5', b: 'true', c: '5' })).toEqual({ a: 5, b: true, c: '5' })
+    expect(schema.clean({ a: date, b: 'x' })).toEqual({ a: new Date(date), b: 'x' })
   })
 })
