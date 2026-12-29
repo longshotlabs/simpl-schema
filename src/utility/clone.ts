@@ -1,3 +1,5 @@
+import { isPrototypePollutionKey } from './unsafeKeys.js'
+
 /**
  * Deep clones a value. This differs from the built-in `structuredClone` because it keeps the
  * prototypes of class instances, such as a MongoDB `ObjectId`, and it allows functions.
@@ -84,13 +86,16 @@ function cloneValue(value: any, clones: Map<object, unknown>): any {
 }
 
 /**
- * The value may be from an untrusted source, such as parsed JSON. If the clone had a `__proto__`
- * key, then copying the clone's properties to another object could replace that object's
- * prototype. For plain objects, this also excludes `constructor`, which can be used to reach
- * `Object.prototype`, and keys such as `toString` that would replace built-in methods.
+ * The value may be from an untrusted source, such as parsed JSON. For plain objects, this also
+ * excludes keys such as `constructor` and `toString`, which would replace built-in properties.
  */
-function isUnsafeKey(key: string | symbol, target: object, isPlainObject: boolean): boolean {
-  return key === '__proto__' || (isPlainObject && key in target)
+function isUnsafeKey(
+  key: string | symbol,
+  value: unknown,
+  target: object,
+  isPlainObject: boolean
+): boolean {
+  return (isPlainObject && key in target) || isPrototypePollutionKey(key, value)
 }
 
 function copyProperties(source: any, target: any, clones: Map<object, unknown>): any {
@@ -99,9 +104,10 @@ function copyProperties(source: any, target: any, clones: Map<object, unknown>):
 
   for (const key of Reflect.ownKeys(source)) {
     if (!Object.prototype.propertyIsEnumerable.call(source, key)) continue
-    if (isUnsafeKey(key, target, isPlainObject)) continue
+    const value = source[key]
+    if (isUnsafeKey(key, value, target, isPlainObject)) continue
 
-    const result = cloneValue(source[key], clones)
+    const result = cloneValue(value, clones)
     if (!isPlainObject && key in target) {
       // Assigning the value could call an inherited setter
       Object.defineProperty(target, key, {

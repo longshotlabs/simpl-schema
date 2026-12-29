@@ -4,7 +4,12 @@ import convertToProperType from './clean/convertToProperType.js'
 import setAutoValues from './clean/setAutoValues.js'
 import { SimpleSchema } from './SimpleSchema.js'
 import { CleanOptions, NodeContext, SchemaKeyDefinitionWithOneType } from './types.js'
-import { clone, isEmptyObject, looksLikeModifier } from './utility/index.js'
+import {
+  clone,
+  isEmptyObject,
+  looksLikeModifier,
+  removePrototypePollutionKeys
+} from './utility/index.js'
 import { isValueTypeValid } from './validation/typeValidator/index.js'
 
 const operatorsToIgnoreValue = ['$unset', '$currentDate']
@@ -60,6 +65,12 @@ function clean(
 
   // Clone so we do not mutate
   const cleanDoc = cleanOptions.mutate === true ? doc : clone(doc)
+
+  // Cloning leaves these keys out, so this is needed only when we clean the original object
+  if (cleanOptions.mutate === true) removePrototypePollutionKeys(doc)
+  if (cleanOptions.mongoObject != null) {
+    removePrototypePollutionKeys(cleanOptions.mongoObject.getObject())
+  }
 
   const mongoObject =
     cleanOptions.mongoObject ??
