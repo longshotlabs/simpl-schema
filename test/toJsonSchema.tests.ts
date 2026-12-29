@@ -16,21 +16,15 @@ it('converts a SimpleSchema instance to a JSONSchema Document', () => {
         type: 'integer'
       },
       allowedNumbersArray: {
-        additionalItems: false,
-        items: [
-          {
-            type: 'integer'
-          }
-        ],
+        items: {
+          type: 'integer'
+        },
         type: 'array'
       },
       allowedNumbersSet: {
-        additionalItems: false,
-        items: [
-          {
-            type: 'integer'
-          }
-        ],
+        items: {
+          type: 'integer'
+        },
         type: 'array'
       },
       allowedStrings: {
@@ -38,23 +32,17 @@ it('converts a SimpleSchema instance to a JSONSchema Document', () => {
         enum: ['tuna', 'fish', 'salad']
       },
       allowedStringsArray: {
-        additionalItems: false,
-        items: [
-          {
-            type: 'string',
-            enum: ['tuna', 'fish', 'salad']
-          }
-        ],
+        items: {
+          type: 'string',
+          enum: ['tuna', 'fish', 'salad']
+        },
         type: 'array'
       },
       allowedStringsSet: {
-        additionalItems: false,
-        items: [
-          {
-            type: 'string',
-            enum: ['tuna', 'fish', 'salad']
-          }
-        ],
+        items: {
+          type: 'string',
+          enum: ['tuna', 'fish', 'salad']
+        },
         type: 'array'
       },
       blackBoxObject: {
@@ -67,12 +55,9 @@ it('converts a SimpleSchema instance to a JSONSchema Document', () => {
         type: 'boolean'
       },
       booleanArray: {
-        additionalItems: false,
-        items: [
-          {
-            type: 'boolean'
-          }
-        ],
+        items: {
+          type: 'boolean'
+        },
         type: 'array'
       },
       customObject: {
@@ -86,13 +71,10 @@ it('converts a SimpleSchema instance to a JSONSchema Document', () => {
         type: 'string'
       },
       dateArray: {
-        additionalItems: false,
-        items: [
-          {
-            format: 'date-time',
-            type: 'string'
-          }
-        ],
+        items: {
+          format: 'date-time',
+          type: 'string'
+        },
         type: 'array'
       },
       decimal: {
@@ -139,14 +121,11 @@ it('converts a SimpleSchema instance to a JSONSchema Document', () => {
         pattern: '/^[a-z0-9_]+$/'
       },
       minMaxStringArray: {
-        additionalItems: false,
-        items: [
-          {
-            type: 'string',
-            maxLength: 20,
-            minLength: 10
-          }
-        ],
+        items: {
+          type: 'string',
+          maxLength: 20,
+          minLength: 10
+        },
         type: 'array'
       },
       minZero: {
@@ -157,15 +136,12 @@ it('converts a SimpleSchema instance to a JSONSchema Document', () => {
         type: 'integer'
       },
       objectArray: {
-        additionalItems: false,
-        items: [
-          {
-            additionalProperties: false,
-            properties: {},
-            required: [],
-            type: 'object'
-          }
-        ],
+        items: {
+          additionalProperties: false,
+          properties: {},
+          required: [],
+          type: 'object'
+        },
         type: 'array'
       },
       refObject: {
@@ -182,22 +158,19 @@ it('converts a SimpleSchema instance to a JSONSchema Document', () => {
         type: 'object'
       },
       refSchemaArray: {
-        additionalItems: false,
-        items: [
-          {
-            additionalProperties: false,
-            properties: {
-              number: {
-                type: 'number'
-              },
-              string: {
-                type: 'string'
-              }
+        items: {
+          additionalProperties: false,
+          properties: {
+            number: {
+              type: 'number'
             },
-            required: [],
-            type: 'object'
-          }
-        ],
+            string: {
+              type: 'string'
+            }
+          },
+          required: [],
+          type: 'object'
+        },
         type: 'array'
       },
       string: {

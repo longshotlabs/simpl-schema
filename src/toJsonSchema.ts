@@ -15,8 +15,7 @@ function toJSArray(
 
   const arrayDef: JSONSchema7 = {
     type: 'array',
-    items: [itemSchema],
-    additionalItems: false
+    items: itemSchema
   }
 
   if (fieldDef.minCount !== undefined) {
