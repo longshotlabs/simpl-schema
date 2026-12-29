@@ -491,6 +491,30 @@ The above will result in the definition of the `name` field becoming:
 
 Note also that a plain object was passed to `extend`. If you pass a plain object, it is converted to a `SimpleSchema` instance for you.
 
+You can also add or override keys that are in a [subschema](#subschemas):
+
+```js
+schema.extend({
+  'address.city': { max: 50 }
+})
+```
+
+This changes a copy of the subschema, so other schemas that use it are not affected. Any later changes to the original subschema will not affect the extended schema. If a field allows more than one subschema, extend them directly instead.
+
+#### Changing Options When Extending
+
+Pass constructor options as the second argument to change them for the schema you are extending:
+
+```js
+schema.extend(addressSchema, {
+  getErrorMessage(error, label) {
+    if (error.type === 'required') return `Enter your ${label}`
+  }
+})
+```
+
+Options that affect definitions, such as `requiredByDefault`, apply only to the keys you are adding.
+
 ### Subschemas
 
 Similar to extending, you can also reference other schemas as a way to define objects that occur within the main object:
@@ -592,6 +616,8 @@ userSchema.rawDefinition
 //   email: String
 //}
 ```
+
+Calling `extend` adds the new definitions to `rawDefinition`.
 
 ## Schema Keys
 
@@ -867,6 +893,8 @@ const schema = new SimpleSchema({
 
 schema.get('friends', 'maxCount') // 3
 ```
+
+If the field [allows multiple types](#multiple-definitions-for-one-key), this returns the property for the first one. Pass an index as the fourth argument to get it for a different one, such as `schema.get('id', 'max', undefined, 1)`.
 
 To get a string describing a field's data type, which can be useful for building forms, call the `getQuickTypeForKey` method.
 
