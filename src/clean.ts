@@ -72,9 +72,24 @@ function clean(
     cleanOptions.autoConvert === true ||
     cleanOptions.removeDisallowedValues === true ||
     cleanOptions.removeEmptyStrings === true ||
+    cleanOptions.removeNulls === true ||
     cleanOptions.trimStrings === true
   ) {
     const removedPositions: string[] = [] // For removing now-empty objects after
+
+    // Remove a value that is considered empty
+    const removeEmptyValue = (node: NodeContext): void => {
+      // For a document, we remove any fields that are being set to an empty value
+      node.remove()
+      // For a modifier, we $unset any fields that are being set to an empty value.
+      // But only if we're not already within an entire object that is being set.
+      if (node.operator === '$set') {
+        const matches = node.position.match(/\[/g)
+        if (matches !== null && matches.length < 2) {
+          mongoObject.setValueForPosition(node.position.replace('$set', '$unset'), '')
+        }
+      }
+    }
 
     mongoObject.forEachNode(
       function eachNode(this: NodeContext) {
@@ -91,8 +106,6 @@ function clean(
 
         let val = this.value
         if (val === undefined) return
-
-        let p
 
         // Filter out props if necessary
         if (
@@ -124,7 +137,11 @@ function clean(
           def != null &&
           !isValueTypeValid(defs, val, this.operator)
         ) {
-          const newVal = convertToProperType(val, def.type)
+          // Use the first type that results in a valid value
+          const convertedValues = defs.map(({ type }) => convertToProperType(val, type))
+          const newVal =
+            convertedValues.find((converted) => isValueTypeValid(defs, converted, this.operator)) ??
+            convertedValues[0]
           if (newVal !== undefined && newVal !== val) {
             log(
               `SimpleSchema.clean: auto-converted value ${String(val)} from ${typeof val} to ${typeof newVal} for ${gKey}`
@@ -153,19 +170,20 @@ function clean(
             (this.operator == null || this.operator === '$set') &&
             val.length === 0
           ) {
-            // For a document, we remove any fields that are being set to an empty string
-            this.remove()
-            // For a modifier, we $unset any fields that are being set to an empty string.
-            // But only if we're not already within an entire object that is being set.
-            if (this.operator === '$set') {
-              const matches = this.position.match(/\[/g)
-              if (matches !== null && matches.length < 2) {
-                p = this.position.replace('$set', '$unset')
-                mongoObject.setValueForPosition(p, '')
-              }
-            }
+            removeEmptyValue(this)
             return
           }
+        }
+
+        // Remove nulls, but not from arrays because that would move the other items
+        if (
+          cleanOptions.removeNulls === true &&
+          val === null &&
+          !this.isArrayItem &&
+          (this.operator == null || this.operator === '$set')
+        ) {
+          removeEmptyValue(this)
+          return
         }
 
         // Remove values that are not allowed

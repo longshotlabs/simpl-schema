@@ -44,4 +44,15 @@ describe('ValidationContext', function () {
     context.validate({ password: 'a' }, { multipleErrorsPerKey: true, ignore: ['tooShort'] })
     expect(types()).toEqual(['needsDigit'])
   })
+
+  it('can disallow arrays when validating with a schema', function () {
+    const schema = new SimpleSchema({ name: String })
+    const message = 'must be an object, not an array'
+    const options = { allowArray: false }
+
+    expect(() => schema.validate([{ name: 'a' }])).not.toThrow()
+    expect(() => schema.validate([{ name: 'a' }], options)).toThrow(message)
+    expect(() => schema.validator(options)([{ name: 'a' }])).toThrow(message)
+    expect(() => schema.validator(options)({ name: 'a' })).not.toThrow()
+  })
 })

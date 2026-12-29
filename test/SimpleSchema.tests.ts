@@ -816,6 +816,7 @@ describe('SimpleSchema', function () {
         getAutoValues: true,
         removeDisallowedValues: false,
         removeEmptyStrings: true,
+        removeNulls: false,
         removeNullsFromArrays: false,
         trimStrings: true
       },
@@ -848,6 +849,7 @@ describe('SimpleSchema', function () {
         getAutoValues: true,
         removeDisallowedValues: false,
         removeEmptyStrings: true,
+        removeNulls: false,
         removeNullsFromArrays: false,
         trimStrings: true
       },
