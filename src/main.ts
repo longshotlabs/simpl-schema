@@ -5,4 +5,6 @@ SimpleSchema.ValidationContext = ValidationContext
 
 export { schemaDefinitionOptions, toJsonSchema, ValidationContext }
 
+export type * from './types.js'
+
 export default SimpleSchema

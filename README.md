@@ -1303,6 +1303,22 @@ SimpleSchema.extendOptions(['index', 'unique', 'denyInsert', 'denyUpdate'])
 
 Obviously you need to ensure that `extendOptions` is called before any SimpleSchema instances are created with those options.
 
+If you use TypeScript, also add your options to the `SchemaKeyDefinitionBase` type:
+
+```ts
+import SimpleSchema from 'simpl-schema'
+
+declare module 'simpl-schema' {
+  interface SchemaKeyDefinitionBase {
+    description?: string
+  }
+}
+
+SimpleSchema.extendOptions(['description'])
+```
+
+The other types that this package uses, such as `ValidationError` and `SimpleSchemaOptions`, are also exported.
+
 ## Converting a SimpleSchema to a JSONSchema
 
 ```ts
