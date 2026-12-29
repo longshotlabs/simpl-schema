@@ -11,12 +11,10 @@ function toJSArray(
   fieldTypeDef: SchemaKeyDefinitionWithOneType
 ): JSONSchema7 | null {
   const itemSchema = fieldDefToJsonSchema(ss, `${key}.$`)
-  if (itemSchema == null) return null
+  if (itemSchema == null && fieldTypeDef.blackbox !== true) return null
 
-  const arrayDef: JSONSchema7 = {
-    type: 'array',
-    items: itemSchema
-  }
+  const arrayDef: JSONSchema7 = { type: 'array' }
+  if (itemSchema != null) arrayDef.items = itemSchema
 
   // These may be functions at runtime, which we ignore
   if (typeof fieldTypeDef.minCount === 'number') {

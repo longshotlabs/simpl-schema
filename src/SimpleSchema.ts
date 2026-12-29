@@ -610,6 +610,24 @@ class SimpleSchema {
     return isInBlackBox
   }
 
+  /**
+   * @param key Key to check
+   * @returns True if key is an item in a black box array or is anywhere within an item
+   */
+  keyIsInBlackBoxArray(key: string): boolean {
+    if (!this.keyIsInBlackBox(key)) return false
+
+    let isInBlackBoxArray = false
+    forEachKeyAncestor(makeKeyGenericFast(key) as string, (ancestor, remainder) => {
+      if (isInBlackBoxArray || remainder[0] !== '$') return
+      const definition = this.schema(ancestor)
+      if (definition !== null && definition !== undefined && isBlackboxArray(definition)) {
+        isInBlackBoxArray = true
+      }
+    })
+    return isInBlackBoxArray
+  }
+
   // Returns true if key is explicitly allowed by the schema or implied
   // by other explicitly allowed keys.
   // The key string should have $ in place of any numeric array positions.
@@ -630,9 +648,8 @@ class SimpleSchema {
       // Black box handling
       if (this._blackboxKeys.has(ancestor)) {
         // If the test key is the black box key + ".$", then the test
-        // key is NOT allowed because black box keys are by definition
-        // only for objects, and not for arrays.
-        if (remainder[0] !== '$') allowed = true
+        // key is NOT allowed unless the black box key can be an array.
+        if (remainder[0] !== '$' || isBlackboxArray(this._schema[ancestor])) allowed = true
         return
       }
 
@@ -1306,7 +1323,7 @@ function checkAndScrubDefinition(
 
   // Make sure the `type`s are OK
   let couldBeArray = false
-  definition.type.definitions.forEach(({ regEx, type }) => {
+  definition.type.definitions.forEach(({ blackbox, regEx, type }) => {
     // A value of any other type would never be checked
     if (
       regEx != null &&
@@ -1334,7 +1351,7 @@ function checkAndScrubDefinition(
       )
     }
 
-    if (type === Array) couldBeArray = true
+    if (type === Array && blackbox !== true) couldBeArray = true
 
     if (SimpleSchema.isSimpleSchema(type)) {
       // @ts-expect-error
@@ -1481,6 +1498,15 @@ function pickOrOmitInSubschemas(
   }
 
   return didChange ? { ...definition, type: new SimpleSchemaGroup(...typeDefinitions) } : definition
+}
+
+/**
+ * @returns True if the value may be an array that has no validation for its items
+ */
+function isBlackboxArray(definition: StandardSchemaKeyDefinition): boolean {
+  return definition.type.definitions.some(
+    ({ blackbox, type }) => type === SimpleSchema.Any || (type === Array && blackbox === true)
+  )
 }
 
 export { SimpleSchema, ValidationContext }

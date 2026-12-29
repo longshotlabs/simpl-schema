@@ -86,6 +86,9 @@ function clean(
         const gKey = this.genericKey
         if (gKey == null) return
 
+        // Leave everything in a blackbox array as is
+        if (ss.keyIsInBlackBoxArray(gKey)) return
+
         let val = this.value
         if (val === undefined) return
 
