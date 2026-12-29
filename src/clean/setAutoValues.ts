@@ -56,14 +56,16 @@ function setAutoValues(
 ): void {
   const sortedAutoValueFunctions = sortAutoValueFunctions(autoValueFunctions)
 
-  sortedAutoValueFunctions.forEach(({ func, fieldName, closestSubschemaFieldName }) => {
+  sortedAutoValueFunctions.forEach((details) => {
+    const { func, fieldName, closestSubschemaFieldName, subschemaFieldNames } = details
     const avRunner = new AutoValueRunner({
       closestSubschemaFieldName,
       extendedAutoValueContext,
       func,
       isModifier,
       isUpsert,
-      mongoObject
+      mongoObject,
+      subschemaFieldNames
     })
 
     const positions = getPositionsForAutoValue({

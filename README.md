@@ -70,6 +70,7 @@ There are also reasons not to choose this package. Because of all it does, this 
     - [autoValue](#autovalue)
       - [autoValue gotchas](#autovalue-gotchas)
     - [Function Properties](#function-properties)
+    - [Getting Fields From a Parent Schema](#getting-fields-from-a-parent-schema)
     - [Getting field properties](#getting-field-properties)
   - [Validating Data](#validating-data)
     - [The Object to Validate](#the-object-to-validate)
@@ -840,6 +841,7 @@ An `autoValue` function `this` context provides a variety of properties and meth
 - `this.obj`: The full object.
 - `this.operator`: If isSet = true and isUpdate = true, this contains the name of the update operator in the update document in which this field is being changed. For example, if the update document were `{$set: {name: "Alice"}}`, in the autoValue function for the `name` field, `this.isSet` would be true, `this.value` would be "Alice", and `this.operator` would be "$set".
 - `this.parentField()`: Use this method to get information about the parent object. Works the same way as `field()`.
+- `this.parentSchema`: If your schema is used as a subschema, use this to get information about fields in the schema that contains it. Otherwise it is `null`. See [Getting Fields From a Parent Schema](#getting-fields-from-a-parent-schema).
 - `this.siblingField()`: Use this method to get information about other fields that have the same parent object. Works the same way as `field()`. This is helpful when you use sub-schemas or when you're dealing with arrays of objects.
 - `this.unset()`: Call this method to prevent the original value from being used when you return undefined.
 - `this.value`: If isSet = true, this contains the field's current (requested) value in the document.
@@ -882,9 +884,39 @@ The `this` context within those functions will have the following properties:
 - `this.obj`: The full object.
 - `this.operator`: If isSet = true and isUpdate = true, this contains the name of the update operator in the update document in which this field is being changed. For example, if the update document were `{$set: {name: "Alice"}}`, in the autoValue function for the `name` field, `this.isSet` would be true, `this.value` would be "Alice", and `this.operator` would be "$set".
 - `this.parentField()`: Use this method to get information about the parent object. Works the same way as `field()`.
+- `this.parentSchema`: If your schema is used as a subschema, use this to get information about fields in the schema that contains it. Otherwise it is `null`. See [Getting Fields From a Parent Schema](#getting-fields-from-a-parent-schema).
 - `this.siblingField()`: Use this method to get information about other fields that have the same parent object. Works the same way as `field()`. This is helpful when you use sub-schemas or when you're dealing with arrays of objects.
 - `this.validationContext`: The current validation context
 - `this.value`: If isSet = true, this contains the field's current (requested) value in the document.
+
+### Getting Fields From a Parent Schema
+
+Within a subschema, `this.field()` looks up fields in the subschema. To look up fields in the schema that contains it, use `this.parentSchema`. This works in `autoValue` and `custom` functions, and in any [function properties](#function-properties).
+
+```js
+const itemSchema = new SimpleSchema({
+  price: Number,
+  currency: {
+    type: String,
+    autoValue() {
+      return this.parentSchema?.field('currency').value
+    }
+  }
+})
+
+const orderSchema = new SimpleSchema({
+  currency: String,
+  items: [itemSchema]
+})
+```
+
+When you validate an update document that sets a key within the object, such as `{ $set: { 'address.city': 'Paris' } }`, `this.field()` in a validation function is relative to the main schema instead. `this.siblingField()` and `this.parentSchema` work the same way in all cases.
+
+`this.parentSchema` has these properties:
+
+- `field()`: Works the same way as `this.field()`, but for the parent schema.
+- `key`: The key, in the parent schema, of the field that has the subschema. In the example above, this is `items.0` for the first item.
+- `parentSchema`: The parent of the parent schema, or `null`. Use this to go up more than one level, such as `this.parentSchema?.parentSchema?.field('name')`.
 
 ### Getting field properties
 
