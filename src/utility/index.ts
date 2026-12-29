@@ -1,3 +1,4 @@
+import type { SimpleSchema } from '../SimpleSchema.js'
 import { ObjectToValidate } from '../types.js'
 
 export function appendAffectedKey(
@@ -129,10 +130,14 @@ export function isObjectWeShouldTraverse(val: any): boolean {
 }
 
 /**
- * Returns true if any of the keys of obj start with a $
+ * Returns true if any of the keys of obj start with a $ and are not
+ * defined as fields in the schema
  */
-export function looksLikeModifier(obj: ObjectToValidate | null | undefined): boolean {
-  return Object.keys(obj ?? {}).some((key) => key.substring(0, 1) === '$')
+export function looksLikeModifier(
+  obj: ObjectToValidate | null | undefined,
+  schema: SimpleSchema
+): boolean {
+  return Object.keys(obj ?? {}).some((key) => key.startsWith('$') && !schema.allowsKey(key))
 }
 
 export { humanize } from './humanize.js'

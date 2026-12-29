@@ -46,12 +46,12 @@ function clean(
 ): Record<string | number | symbol, unknown> {
   // By default, doc will be filtered and auto-converted
   const cleanOptions = {
-    isModifier: looksLikeModifier(doc),
     isUpsert: false,
     // @ts-expect-error okay to use internal within the pkg
     ...ss._cleanOptions,
     ...options
   }
+  cleanOptions.isModifier ??= looksLikeModifier(doc, ss)
 
   Object.getOwnPropertyNames(cleanOptions).forEach((opt) => {
     if (!SimpleSchema.supportedCleanOptions.has(opt)) {
@@ -62,7 +62,9 @@ function clean(
   // Clone so we do not mutate
   const cleanDoc = cleanOptions.mutate === true ? doc : clone(doc)
 
-  const mongoObject = cleanOptions.mongoObject ?? new MongoObject(cleanDoc, ss.blackboxKeys())
+  const mongoObject =
+    cleanOptions.mongoObject ??
+    new MongoObject(cleanDoc, ss.blackboxKeys(), { isModifier: cleanOptions.isModifier })
 
   // Clean loop
   if (
@@ -95,7 +97,7 @@ function clean(
           (cleanOptions.removeNullsFromArrays === true && this.isArrayItem && val === null)
         ) {
           // XXX Special handling for $each; maybe this could be made nicer
-          if (this.position.slice(-7) === '[$each]') {
+          if (cleanOptions.isModifier && this.position.slice(-7) === '[$each]') {
             mongoObject.removeValueForPosition(this.position.slice(0, -7))
             removedPositions.push(this.position.slice(0, -7))
           } else {
