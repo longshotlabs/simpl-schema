@@ -873,4 +873,30 @@ describe('defaultValue', function () {
       $setOnInsert: { isOwner: true }
     })
   })
+
+  describe('blackbox parent', function () {
+    const schema = new SimpleSchema({
+      config: { type: Object, blackbox: true, optional: true },
+      'config.label': { type: String, defaultValue: 'default' }
+    })
+
+    it('does not overwrite an existing value', function () {
+      expect(schema.clean({ config: { label: 'mine' } })).toEqual({ config: { label: 'mine' } })
+      expect(schema.clean({ $set: { config: { label: 'mine' } } })).toEqual({
+        $set: { config: { label: 'mine' } }
+      })
+      expect(schema.clean({ $set: { 'config.label': 'mine' } })).toEqual({
+        $set: { 'config.label': 'mine' }
+      })
+    })
+
+    it('still adds a missing value', function () {
+      expect(schema.clean({ config: { other: 1 } })).toEqual({
+        config: { other: 1, label: 'default' }
+      })
+      expect(schema.clean({ $set: { config: { other: 1 } } })).toEqual({
+        $set: { config: { other: 1, label: 'default' } }
+      })
+    })
+  })
 })
