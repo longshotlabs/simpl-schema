@@ -142,5 +142,6 @@ export function looksLikeModifier(
 
 export { clone } from './clone.js'
 export { humanize } from './humanize.js'
+export { createMongoObject } from './createMongoObject.js'
 export { createParentSchemaContext } from './parentSchemaContext.js'
 export { isPrototypePollutionKey, removePrototypePollutionKeys } from './unsafeKeys.js'

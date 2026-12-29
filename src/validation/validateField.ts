@@ -12,6 +12,7 @@ import type {
 } from '../types.js'
 import {
   appendAffectedKey,
+  createMongoObject,
   createParentSchemaContext,
   getParentOfKey,
   isObjectWeShouldTraverse
@@ -114,7 +115,7 @@ export default function validateField(props: ValidateFieldProps): ValidationErro
     // Create mongoObject if necessary, cache for speed
     // There is always an operator when validating a modifier
     if (mongoObject === undefined) {
-      mongoObject = new MongoObject(obj, schema.blackboxKeys(), { isModifier: op !== null })
+      mongoObject = createMongoObject(obj, schema, op !== null)
     }
 
     const keyInfo = mongoObject.getInfoForKey(key) ?? {

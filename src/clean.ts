@@ -1,11 +1,10 @@
-import { MongoObject } from 'mongo-object'
-
 import convertToProperType from './clean/convertToProperType.js'
 import setAutoValues from './clean/setAutoValues.js'
 import { SimpleSchema } from './SimpleSchema.js'
 import { CleanOptions, NodeContext, SchemaKeyDefinitionWithOneType } from './types.js'
 import {
   clone,
+  createMongoObject,
   isEmptyObject,
   looksLikeModifier,
   removePrototypePollutionKeys
@@ -73,8 +72,7 @@ function clean(
   }
 
   const mongoObject =
-    cleanOptions.mongoObject ??
-    new MongoObject(cleanDoc, ss.blackboxKeys(), { isModifier: cleanOptions.isModifier })
+    cleanOptions.mongoObject ?? createMongoObject(cleanDoc, ss, cleanOptions.isModifier)
 
   // Clean loop
   if (
