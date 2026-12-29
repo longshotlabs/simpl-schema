@@ -1394,26 +1394,78 @@ function checkAndScrubDefinition(
   }
 }
 
-function getPickOrOmit(type: SupportedTypes) {
-  return function pickOrOmit(this: SimpleSchema, ...args: string[]) {
-    // If they are picking/omitting an object or array field, we need to also include everything under it
-    const newSchema: SchemaDefinition = {}
-    // @ts-expect-error
-    this._schemaKeys.forEach((key) => {
-      // Pick/omit it if it IS in the array of keys they want OR if it
-      // STARTS WITH something that is in the array plus a period
-      const includeIt = args.some(
-        (wantedField) => key === wantedField || key.indexOf(`${wantedField}.`) === 0
-      )
+function getPickOrOmit(type: 'pick' | 'omit') {
+  return function pickOrOmit(this: SimpleSchema, ...args: string[]): SimpleSchema {
+    // @ts-expect-error It's fine to access private property from here
+    const schema: ResolvedSchemaDefinition = this._schema
+    const selected = new Map<string, StandardSchemaKeyDefinition>()
 
-      if ((includeIt && type === 'pick') || (!includeIt && type === 'omit')) {
-        // @ts-expect-error
-        newSchema[key] = this._schema[key]
+    for (const [key, definition] of Object.entries(schema)) {
+      // If they are picking/omitting an object or array field, we need to also include everything under it
+      if (args.some((wantedKey) => key === wantedKey || key.startsWith(`${wantedKey}.`))) {
+        if (type === 'pick') selected.set(key, definition)
+        continue
       }
-    })
+
+      // Any wanted keys that are under this one might be defined in a subschema
+      const childKeys = args
+        .filter((wantedKey) => wantedKey.startsWith(`${key}.`))
+        .map((wantedKey) => wantedKey.slice(key.length + 1))
+      const newDefinition =
+        childKeys.length > 0 ? pickOrOmitInSubschemas(type, definition, childKeys) : definition
+
+      if (type === 'omit' || newDefinition !== definition) selected.set(key, newDefinition)
+    }
+
+    // A picked key can't be in the schema without its ancestors
+    if (type === 'pick') {
+      for (const key of selected.keys()) {
+        forEachKeyAncestor(key, (ancestor) => {
+          if (!selected.has(ancestor)) selected.set(ancestor, schema[ancestor])
+        })
+      }
+    }
+
+    // Keep the original key order
+    const newSchema: SchemaDefinition = {}
+    for (const key of Object.keys(schema)) {
+      const definition = selected.get(key)
+      if (definition !== undefined) newSchema[key] = definition
+    }
 
     return this._copyWithSchema(newSchema)
   }
+}
+
+/**
+ * Picks or omits keys in any subschemas that a definition has as its type. Returns
+ * the same definition if none of the keys are in a subschema.
+ */
+function pickOrOmitInSubschemas(
+  type: 'pick' | 'omit',
+  definition: StandardSchemaKeyDefinition,
+  keys: string[]
+): StandardSchemaKeyDefinition {
+  let didChange = false
+  const typeDefinitions: SchemaKeyDefinitionWithOneType[] = []
+
+  for (const typeDefinition of definition.type.definitions) {
+    if (!SimpleSchema.isSimpleSchema(typeDefinition.type)) {
+      typeDefinitions.push(typeDefinition)
+      continue
+    }
+
+    const subschema = typeDefinition.type as SimpleSchema
+    const newSubschema = subschema[type](...keys)
+
+    // For `oneOf`, leave out subschemas that have none of the picked keys
+    if (type === 'pick' && Object.keys(newSubschema.schema()).length === 0) continue
+
+    didChange = true
+    typeDefinitions.push({ ...typeDefinition, type: newSubschema })
+  }
+
+  return didChange ? { ...definition, type: new SimpleSchemaGroup(...typeDefinitions) } : definition
 }
 
 export { SimpleSchema, ValidationContext }

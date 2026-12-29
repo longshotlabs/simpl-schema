@@ -542,6 +542,8 @@ const schema = new SimpleSchema({
 const nameSchema = schema.omit('username')
 ```
 
+Both methods also accept nested keys, such as `address.city` or `friends.$.name`, including keys that are defined in a subschema. When you pick a nested key, its parent objects and arrays are included automatically.
+
 To pull a subschema out of an `Object` key in a larger schema, you can use `getObjectSchema`:
 
 ```js

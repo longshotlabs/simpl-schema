@@ -30,4 +30,22 @@ describe('SimpleSchema', function () {
       'fooArray.$.bar'
     ])
   })
+
+  it('can omit keys in subschemas', function () {
+    const sub = new SimpleSchema({ a: String, b: String })
+    const schema = new SimpleSchema({ base: String, sub, list: Array, 'list.$': sub })
+
+    const omitted = schema.omit('base', 'sub.a', 'list.$.b')
+    expect(Object.keys(omitted.mergedSchema())).toEqual([
+      'sub',
+      'sub.b',
+      'list',
+      'list.$',
+      'list.$.a'
+    ])
+    expect(sub.objectKeys()).toEqual(['a', 'b'])
+    expect(Object.keys(schema.omit('sub.nope').mergedSchema())).toEqual(
+      Object.keys(schema.mergedSchema())
+    )
+  })
 })
