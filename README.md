@@ -815,7 +815,8 @@ Any other return value will be used as the field's value. You may also return sp
 #### autoValue gotchas
 
 - If your autoValue for one field relies on the autoValue or defaultValue of another field, make sure that the other field is listed before the field that relies on it in the schema. autoValues are run in order from least nested, to most nested, so you can assume that parent values will be set, but for fields at the same level, schema order matters. Refer to [issue #204](https://github.com/longshotlabs/simpl-schema/issues/204).
-- An `autoValue` function will always run during cleaning even if that field is not in the object being cleaned. This allows you to provide complex default values. If your function applies only when there is a value, you should add `if (!this.isSet) return;` at the top.
+- When cleaning a normal object, the `autoValue` function for a nested field runs only if its parent object exists. For example, the `autoValue` for `address.city` does not run when cleaning `{}`. If you need it to run, add `defaultValue: {}` to all ancestor objects.
+- Apart from that, an `autoValue` function will always run during cleaning even if that field is not in the object being cleaned. This allows you to provide complex default values. If your function applies only when there is a value, you should add `if (!this.isSet) return;` at the top.
 
 ### Function Properties
 
@@ -850,6 +851,20 @@ const schema = new SimpleSchema({
 
 schema.get('friends', 'maxCount') // 3
 ```
+
+To get a string describing a field's data type, which can be useful for building forms, call the `getQuickTypeForKey` method.
+
+```js
+const schema = new SimpleSchema({
+  name: String,
+  scores: [SimpleSchema.Integer]
+})
+
+schema.getQuickTypeForKey('name') // 'string'
+schema.getQuickTypeForKey('scores') // 'numberArray'
+```
+
+It returns `string`, `number`, `boolean`, `date`, `object`, `stringArray`, `numberArray`, `booleanArray`, `dateArray`, or `objectArray`. If the field allows multiple types, the first type is used. It returns `undefined` for any other type, including a field whose type is a subschema.
 
 ## Validating Data
 
@@ -999,10 +1014,19 @@ const schema = new SimpleSchema({
 })
 ```
 
-All custom validation functions work the same way. First, do the necessary custom validation, use `this` to get whatever information you need. Then, if valid, return `undefined`. If invalid, return an error type string. The error type string can be one of the [built-in strings](#manually-adding-a-validation-error) or any string you want.
+All custom validation functions work the same way. First, do the necessary custom validation, use `this` to get whatever information you need. Then, if valid, return `undefined`. If invalid, return an error type string or an error object. The error type string can be one of the [built-in strings](#manually-adding-a-validation-error) or any string you want.
 
 - If you return a built-in string, it's best to use the `SimpleSchema.ErrorTypes` constants.
 - If you return a custom string, you'll usually want to [define a message for it](#customizing-validation-messages).
+- If you return an object, it must have a `type` property set to the error type string. Any other properties you add are included in the validation error, so you can use them in your `getErrorMessage` function. The `name` and `value` properties are set for you unless you override them.
+
+```js
+custom() {
+  if (this.value !== this.field('password').value) {
+    return { type: 'passwordMismatch', otherField: 'password' }
+  }
+}
+```
 
 Within your custom validation function, `this` provides the following properties:
 

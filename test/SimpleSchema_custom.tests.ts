@@ -215,4 +215,29 @@ describe('custom', function () {
       )
     ).toEqual(true)
   })
+
+  it('custom can return an error object', function () {
+    const passwordSchema = new SimpleSchema({
+      password: String,
+      confirmPassword: {
+        type: String,
+        custom() {
+          if (this.value !== this.field('password').value) {
+            return { type: 'passwordMismatch', message: 'Passwords do not match', hint: 'retype' }
+          }
+        }
+      }
+    })
+    const context = passwordSchema.newContext()
+    context.validate({ password: 'a', confirmPassword: 'b' })
+    expect(context.validationErrors()).toEqual([
+      {
+        name: 'confirmPassword',
+        type: 'passwordMismatch',
+        value: 'b',
+        message: 'Passwords do not match',
+        hint: 'retype'
+      }
+    ])
+  })
 })
