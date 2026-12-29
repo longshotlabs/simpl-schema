@@ -299,3 +299,55 @@ it('converts regEx to a pattern without delimiters or flags', () => {
     dotAll: { type: 'string' }
   })
 })
+
+it('converts defaultValue to default', () => {
+  const subSchema = new SimpleSchema({
+    title: { type: String, defaultValue: 'untitled' }
+  })
+  const schema = new SimpleSchema({
+    string: { type: String, defaultValue: 'anonymous' },
+    emptyString: { type: String, defaultValue: '' },
+    integer: { type: SimpleSchema.Integer, defaultValue: 0 },
+    boolean: { type: Boolean, defaultValue: false },
+    any: { type: SimpleSchema.Any, defaultValue: null },
+    array: { type: Array, defaultValue: [] },
+    'array.$': String,
+    object: { type: Object, defaultValue: {} },
+    'object.nested': { type: String, defaultValue: 'hi' },
+    sub: { type: subSchema, defaultValue: { title: 'custom' } },
+    oneOf: { type: SimpleSchema.oneOf(String, Number), defaultValue: 'x' },
+    undefinedDefault: { type: String, defaultValue: undefined }
+  })
+
+  expect(toJsonSchema(schema).properties).toEqual({
+    string: { type: 'string', default: 'anonymous' },
+    emptyString: { type: 'string', default: '' },
+    integer: { type: 'integer', default: 0 },
+    boolean: { type: 'boolean', default: false },
+    any: { default: null },
+    array: { type: 'array', items: { type: 'string' }, default: [] },
+    object: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        nested: { type: 'string', default: 'hi' }
+      },
+      required: ['nested'],
+      default: {}
+    },
+    sub: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        title: { type: 'string', default: 'untitled' }
+      },
+      required: ['title'],
+      default: { title: 'custom' }
+    },
+    oneOf: {
+      anyOf: [{ type: 'string' }, { type: 'number' }],
+      default: 'x'
+    },
+    undefinedDefault: { type: 'string' }
+  })
+})
