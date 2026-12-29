@@ -25,6 +25,7 @@ import {
   ValidatorFunction
 } from './types.js'
 import {
+  createMongoObject,
   forEachKeyAncestor,
   humanize,
   isEmptyObject,
@@ -1072,7 +1073,7 @@ class SimpleSchema {
       const isModifier = validationOptions.modifier === true || looksLikeModifier(obj, this)
       // `clean` does this, too, but these keys must not be in the MongoObject
       if (shouldClean === true) removePrototypePollutionKeys(obj)
-      const mongoObject = new MongoObject(obj, this.blackboxKeys(), { isModifier })
+      const mongoObject = createMongoObject(obj, this, isModifier)
       if (shouldClean === true) {
         this.clean(obj, { isModifier, mongoObject })
       }
