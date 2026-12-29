@@ -65,16 +65,22 @@ export default class AutoValueRunner {
       }
     }
 
+    const genericKey = MongoObject.makeKeyGeneric(affectedKey) ?? affectedKey
+
     const autoValueContext: AutoValueContext = {
       closestSubschemaFieldName:
         closestSubschemaFieldName.length > 0 ? closestSubschemaFieldName : null,
       field(fName: string) {
         return getFieldInfo(mongoObject, closestSubschemaFieldName + fName)
       },
+      genericKey,
+      isInArrayItemObject: getParentOfKey(genericKey).endsWith('.$'),
+      isInSubObject: genericKey.includes('.'),
       isModifier,
       isUpsert,
       isSet: value !== undefined,
       key: affectedKey,
+      obj: mongoObject.getObject(),
       operator,
       parentField() {
         return parentFieldInfo
