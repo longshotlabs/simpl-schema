@@ -245,9 +245,13 @@ class SimpleSchema {
    * @param [key] One specific or generic key for which to get the schema.
    * @returns The entire schema object or just the definition for one key.
    *
-   * Note that this returns the raw, unevaluated definition object. Use `getDefinition`
+   * Note that this returns the unevaluated definition object. Use `getDefinition`
    * if you want the evaluated definition, where any properties that are functions
    * have been run to produce a result.
+   *
+   * This is not identical to the definition you passed in. Shorthand is expanded and
+   * defaults such as `label` and `optional` are added. To get the original definition,
+   * use the `keepRawDefinition` constructor option and the `rawDefinition` property.
    */
   schema(): ResolvedSchemaDefinition
   schema(key: string): StandardSchemaKeyDefinition | null
@@ -273,9 +277,13 @@ class SimpleSchema {
    * @param key One specific or generic key for which to get all possible schemas.
    * @returns An potentially empty array of possible definitions for one key
    *
-   * Note that this returns the raw, unevaluated definition object. Use `getDefinition`
+   * Note that this returns the unevaluated definition object. Use `getDefinition`
    * if you want the evaluated definition, where any properties that are functions
    * have been run to produce a result.
+   *
+   * This is not identical to the definition you passed in. Shorthand is expanded and
+   * defaults such as `label` and `optional` are added. To get the original definition,
+   * use the `keepRawDefinition` constructor option and the `rawDefinition` property.
    */
   schemas(key: string): StandardSchemaKeyDefinition[] {
     const schemas: StandardSchemaKeyDefinition[] = []
@@ -297,9 +305,13 @@ class SimpleSchema {
    * @returns {Object} The entire schema object with subschemas merged. This is the
    * equivalent of what schema() returned in SimpleSchema < 2.0
    *
-   * Note that this returns the raw, unevaluated definition object. Use `getDefinition`
+   * Note that this returns the unevaluated definition object. Use `getDefinition`
    * if you want the evaluated definition, where any properties that are functions
    * have been run to produce a result.
+   *
+   * This is not identical to the definition you passed in. Shorthand is expanded and
+   * defaults such as `label` and `optional` are added. To get the original definition,
+   * use the `keepRawDefinition` constructor option and the `rawDefinition` property.
    */
   mergedSchema(): SchemaDefinition {
     const mergedSchema: SchemaDefinition = {}
