@@ -1302,7 +1302,18 @@ function checkAndScrubDefinition(
 
   // Make sure the `type`s are OK
   let couldBeArray = false
-  definition.type.definitions.forEach(({ type }) => {
+  definition.type.definitions.forEach(({ regEx, type }) => {
+    // A value of any other type would never be checked
+    if (
+      regEx != null &&
+      typeof regEx !== 'function' &&
+      !(Array.isArray(regEx) ? regEx : [regEx]).every((re) => re instanceof RegExp)
+    ) {
+      throw new Error(
+        `Invalid definition for ${fieldName} field: "regEx" must be a regular expression or an array of regular expressions`
+      )
+    }
+
     if (type == null) {
       throw new Error(`Invalid definition for ${fieldName} field: "type" option is required`)
     }
