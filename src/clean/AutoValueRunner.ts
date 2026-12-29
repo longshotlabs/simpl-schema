@@ -1,8 +1,7 @@
-import clone from 'clone'
 import { MongoObject } from 'mongo-object'
 
 import { AutoValueContext, AutoValueFunction, FieldInfo } from '../types.js'
-import { createParentSchemaContext, getParentOfKey } from '../utility/index.js'
+import { clone, createParentSchemaContext, getParentOfKey } from '../utility/index.js'
 
 interface AutoValueRunnerOptions {
   closestSubschemaFieldName: string

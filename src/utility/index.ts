@@ -140,5 +140,6 @@ export function looksLikeModifier(
   return Object.keys(obj ?? {}).some((key) => key.startsWith('$') && !schema.allowsKey(key))
 }
 
+export { clone } from './clone.js'
 export { humanize } from './humanize.js'
 export { createParentSchemaContext } from './parentSchemaContext.js'
