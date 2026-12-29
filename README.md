@@ -761,6 +761,14 @@ If you have a key with type `Object`, the properties of the object will be valid
 
 Prior to SimpleSchema 2.0, objects that are instances of a custom class were considered to be blackbox by default. This is no longer true, so if you do not want your class instance validated, be sure to add `blackbox: true` in your schema.
 
+If you have a key with type `Array`, use `blackbox: true` to skip validation and cleaning for all of the array items. You don't need to define the array items (`.$`) in the schema. The array itself is still validated, including `minCount` and `maxCount`.
+
+```js
+const schema = new SimpleSchema({
+  points: { type: Array, blackbox: true }
+})
+```
+
 ### trim
 
 _Used by the cleaning process but not by validation_
