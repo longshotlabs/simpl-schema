@@ -24,7 +24,13 @@ import {
   ValidationOptions,
   ValidatorFunction
 } from './types.js'
-import { forEachKeyAncestor, humanize, isEmptyObject, looksLikeModifier } from './utility/index.js'
+import {
+  forEachKeyAncestor,
+  humanize,
+  isEmptyObject,
+  looksLikeModifier,
+  removePrototypePollutionKeys
+} from './utility/index.js'
 import ValidationContext from './ValidationContext.js'
 
 export const schemaDefinitionOptions = [
@@ -1064,6 +1070,8 @@ class SimpleSchema {
       const { clean: shouldClean, returnErrorsPromise, ...validationOptions } = options
       // Do this here and pass into both functions for better performance
       const isModifier = validationOptions.modifier === true || looksLikeModifier(obj, this)
+      // `clean` does this, too, but these keys must not be in the MongoObject
+      if (shouldClean === true) removePrototypePollutionKeys(obj)
       const mongoObject = new MongoObject(obj, this.blackboxKeys(), { isModifier })
       if (shouldClean === true) {
         this.clean(obj, { isModifier, mongoObject })
