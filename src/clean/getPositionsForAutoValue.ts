@@ -79,8 +79,10 @@ export default function getPositionsForAutoValue({
       if (positions.find((i) => i.position === childPosition) == null) {
         positions.push({
           key: `${info.key}.${lastPart}`,
+          // MongoObject does not list positions within blackbox objects,
+          // so there may already be a value here
           // @ts-expect-error incorrect type in mongo-object package
-          value: undefined,
+          value: mongoObject.getValueForPosition(childPosition),
           operator: info.operator,
           position: childPosition
         })
