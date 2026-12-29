@@ -98,4 +98,18 @@ describe('SimpleSchema', function () {
       )
     ).toEqual(true)
   })
+
+  it('throws an error if regEx is not a regular expression', function () {
+    const message =
+      'Invalid definition for foo field: "regEx" must be a regular expression or an array of regular expressions'
+    for (const regEx of ['^[A-Z]$', ['^[A-Z]$'], [/a/, 'b']] as any[]) {
+      expect(() => new SimpleSchema({ foo: { type: String, regEx } })).toThrow(message)
+      expect(() => new SimpleSchema({ foo: SimpleSchema.oneOf({ type: String, regEx }) })).toThrow(
+        message
+      )
+    }
+    for (const regEx of [/a/, [/a/, /b/], () => /a/, undefined] as any[]) {
+      expect(() => new SimpleSchema({ foo: { type: String, regEx } })).not.toThrow()
+    }
+  })
 })
