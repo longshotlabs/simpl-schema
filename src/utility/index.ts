@@ -140,6 +140,7 @@ export function looksLikeModifier(
   return Object.keys(obj ?? {}).some((key) => key.startsWith('$') && !schema.allowsKey(key))
 }
 
+export { bitOperations } from './bitOperator.js'
 export { clone } from './clone.js'
 export { humanize } from './humanize.js'
 export { createMongoObject } from './createMongoObject.js'

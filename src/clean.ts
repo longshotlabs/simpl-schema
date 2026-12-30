@@ -1,3 +1,6 @@
+import { MongoObject } from 'mongo-object'
+
+import cleanBitOperator from './clean/cleanBitOperator.js'
 import convertToProperType from './clean/convertToProperType.js'
 import setAutoValues from './clean/setAutoValues.js'
 import { SimpleSchema } from './SimpleSchema.js'
@@ -11,7 +14,8 @@ import {
 } from './utility/index.js'
 import { isValueTypeValid } from './validation/typeValidator/index.js'
 
-const operatorsToIgnoreValue = ['$unset', '$currentDate']
+// These have values that are not cleaned the same way as the values of other operators
+const operatorsToIgnoreValue = ['$unset', '$currentDate', '$bit']
 const operatorsThatSetValue = ['$set', '$setOnInsert', '$push', '$addToSet']
 
 function log(message: string): void {
@@ -219,6 +223,11 @@ function clean(
         }
       }
     })
+
+    const bitFields = cleanOptions.isModifier === true ? mongoObject.getObject()?.$bit : undefined
+    if (MongoObject.isBasicObject(bitFields)) {
+      cleanBitOperator(ss, bitFields as Record<string, unknown>, cleanOptions)
+    }
 
     mongoObject.removeArrayItems()
   }

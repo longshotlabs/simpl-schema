@@ -1022,6 +1022,10 @@ As a convenience, you may pass an array of objects to the `validate` function an
 
 This works only when calling `validate` on a `SimpleSchema` instance. A validation context tracks the errors for a single object, so calling `validate` on a context with an array throws an error.
 
+### Validating Bitwise Updates
+
+In the `$bit` operator of a modifier, the value for each field must be an object with one or more of the keys `and`, `or`, and `xor`, such as `{ $bit: { flags: { or: 4 } } }`. The values must be integers, and the type of the field must be `Number`, `SimpleSchema.Integer`, or a class for integers such as `Long`. As with `$inc`, `min` and `max` are not checked because the result depends on the current value of the field. `allowedValues` is not checked, either.
+
 ### Validation Options
 
 `validate()` accepts the following options:

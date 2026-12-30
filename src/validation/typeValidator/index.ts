@@ -5,6 +5,7 @@ import {
   ValidationErrorResult
 } from '../../types.js'
 import checkArrayValue from './checkArrayValue.js'
+import checkBitValue from './checkBitValue.js'
 import checkDateValue from './checkDateValue.js'
 import checkNumberValue from './checkNumberValue.js'
 import checkStringValue from './checkStringValue.js'
@@ -13,6 +14,8 @@ export function checkValueType(info: TypeValidatorContext): ValidationErrorResul
   const { definition: def, operator: op, value, valueShouldBeChecked } = info
 
   if (!valueShouldBeChecked) return
+
+  if (op === '$bit') return checkBitValue(def, value)
 
   const expectedType = def.type
 
