@@ -1269,6 +1269,16 @@ class SimpleSchema {
   pick = getPickOrOmit('pick')
 
   /**
+   * The same as `pick`, but the keys of the new schema are in the order you list them rather than
+   * their original order.
+   *
+   * @method SimpleSchema#pickInNewOrder
+   * @param {[fields]} The list of fields to pick to instantiate the subschema
+   * @returns {SimpleSchema} The subschema
+   */
+  pickInNewOrder = getPickOrOmit('pickInNewOrder')
+
+  /**
    * @method SimpleSchema#omit
    * @param {[fields]} The list of fields to omit to instantiate the subschema
    * @returns {SimpleSchema} The subschema
@@ -1743,7 +1753,9 @@ function mergeRawDefinitions(
   return merged
 }
 
-function getPickOrOmit(type: 'pick' | 'omit') {
+type PickOrOmit = 'pick' | 'pickInNewOrder' | 'omit'
+
+function getPickOrOmit(type: PickOrOmit) {
   return function pickOrOmit(this: SimpleSchema, ...args: string[]): SimpleSchema {
     // @ts-expect-error It's fine to access private property from here
     const schema: ResolvedSchemaDefinition = this._schema
@@ -1752,7 +1764,7 @@ function getPickOrOmit(type: 'pick' | 'omit') {
     for (const [key, definition] of Object.entries(schema)) {
       // If they are picking/omitting an object or array field, we need to also include everything under it
       if (args.some((wantedKey) => key === wantedKey || key.startsWith(`${wantedKey}.`))) {
-        if (type === 'pick') selected.set(key, definition)
+        if (type !== 'omit') selected.set(key, definition)
         continue
       }
 
@@ -1767,7 +1779,7 @@ function getPickOrOmit(type: 'pick' | 'omit') {
     }
 
     // A picked key can't be in the schema without its ancestors
-    if (type === 'pick') {
+    if (type !== 'omit') {
       for (const key of selected.keys()) {
         forEachKeyAncestor(key, (ancestor) => {
           if (!selected.has(ancestor)) selected.set(ancestor, schema[ancestor])
@@ -1775,9 +1787,26 @@ function getPickOrOmit(type: 'pick' | 'omit') {
       }
     }
 
-    // Keep the original key order
+    const orderedKeys = Object.keys(schema)
+    if (type === 'pickInNewOrder') {
+      // The position of a key is that of the first wanted key that is the same, above it, or
+      // under it. Keys with the same position keep their original order.
+      const positions = new Map(
+        orderedKeys.map((key) => [
+          key,
+          args.findIndex(
+            (wantedKey) =>
+              key === wantedKey ||
+              key.startsWith(`${wantedKey}.`) ||
+              wantedKey.startsWith(`${key}.`)
+          )
+        ])
+      )
+      orderedKeys.sort((a, b) => (positions.get(a) as number) - (positions.get(b) as number))
+    }
+
     const newSchema: SchemaDefinition = {}
-    for (const key of Object.keys(schema)) {
+    for (const key of orderedKeys) {
       const definition = selected.get(key)
       if (definition !== undefined) newSchema[key] = definition
     }
@@ -1791,7 +1820,7 @@ function getPickOrOmit(type: 'pick' | 'omit') {
  * the same definition if none of the keys are in a subschema.
  */
 function pickOrOmitInSubschemas(
-  type: 'pick' | 'omit',
+  type: PickOrOmit,
   definition: StandardSchemaKeyDefinition,
   keys: string[]
 ): StandardSchemaKeyDefinition {
@@ -1805,10 +1834,12 @@ function pickOrOmitInSubschemas(
     }
 
     const subschema = typeDefinition.type as SimpleSchema
-    const newSubschema = subschema[type](...keys)
+    // A subschema may be from an older version of this package that doesn't have `pickInNewOrder`
+    const method = typeof subschema[type] === 'function' ? type : 'pick'
+    const newSubschema = subschema[method](...keys)
 
     // For `oneOf`, leave out subschemas that have none of the picked keys
-    if (type === 'pick' && Object.keys(newSubschema.schema()).length === 0) continue
+    if (type !== 'omit' && Object.keys(newSubschema.schema()).length === 0) continue
 
     didChange = true
     typeDefinitions.push({ ...typeDefinition, type: newSubschema })

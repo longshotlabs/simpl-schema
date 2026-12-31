@@ -568,7 +568,7 @@ const schema = new SimpleSchema({
 ```
 
 - Be careful when an object is from an untrusted source, such as a client. With `additionalProperties: true`, the object can have any keys, and all of them will still be there after cleaning.
-- `pick` and `omit` keep this option. If you omit a field, it becomes an additional property that is allowed but not validated according to its original definition. To prevent this, use `schema.omit('isAdmin').extend({}, { additionalProperties: false })`.
+- `pick`, `pickInNewOrder`, and `omit` keep this option. If you omit a field, it becomes an additional property that is allowed but not validated according to its original definition. To prevent this, use `schema.omit('isAdmin').extend({}, { additionalProperties: false })`.
 - Names that start with `$` are not allowed because MongoDB uses them for operators. `__proto__` and `constructor` are not allowed, either.
 - The definition can't be required and can't have `autoValue` or `defaultValue`.
 
@@ -590,6 +590,14 @@ const schema = new SimpleSchema({
 const nameSchema = schema.pick('firstName', 'lastName')
 ```
 
+The keys stay in the same order as in the original schema. If you want them in the order you list them, for example because you generate a form from the schema, use `pickInNewOrder` instead:
+
+```js
+const nameSchema = schema.pickInNewOrder('lastName', 'firstName')
+
+nameSchema.objectKeys() // ['lastName', 'firstName']
+```
+
 To keep all but certain keys in a new schema, you can use the `omit` method:
 
 ```js
@@ -604,7 +612,7 @@ const schema = new SimpleSchema({
 const nameSchema = schema.omit('username')
 ```
 
-Both methods also accept nested keys, such as `address.city` or `friends.$.name`, including keys that are defined in a subschema. When you pick a nested key, its parent objects and arrays are included automatically.
+All of these methods also accept nested keys, such as `address.city` or `friends.$.name`, including keys that are defined in a subschema. When you pick a nested key, its parent objects and arrays are included automatically.
 
 To pull a subschema out of an `Object` key in a larger schema, you can use `getObjectSchema`:
 
