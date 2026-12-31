@@ -94,6 +94,7 @@ There are also reasons not to choose this package. Because of all it does, this 
   - [Other Validation Context Methods](#other-validation-context-methods)
   - [Other SimpleSchema Methods](#other-simpleschema-methods)
   - [Cleaning Objects](#cleaning-objects)
+    - [Custom Cleaning](#custom-cleaning)
   - [Dates](#dates)
   - [Best Practice Code Examples](#best-practice-code-examples)
     - [Make a field conditionally required](#make-a-field-conditionally-required)
@@ -1397,6 +1398,35 @@ const schema = new SimpleSchema(
   }
 )
 ```
+
+### Custom Cleaning
+
+To change values in your own way whenever an object is cleaned, use `addCleaner`. For example, this sanitizes every string:
+
+```js
+schema.addCleaner(function (value) {
+  if (typeof value === 'string') return sanitizeHtml(value)
+})
+```
+
+To do this for ALL schemas, call `SimpleSchema.addCleaner(myFunction)` instead.
+
+Return the new value, or `undefined` to keep the current one. Within the function, `this` provides the following properties:
+
+- `key`: The specific key, such as "addresses.0.street". It is always relative to the object being cleaned, even if you add the cleaner to a subschema.
+- `genericKey`: The generic key, such as "addresses.$.street"
+- `value`: The current value, which is also passed as the first argument
+- `definition`: The schema definition object, or `null` if the key isn't in the schema. You can use this with your own [schema options](#extending-the-schema-options), such as to skip some fields.
+- `isModifier`: Is a MongoDB update document being cleaned?
+- `operator`: The MongoDB operator, or `null`
+
+Some things to know:
+
+- The function is called for each value that isn't a plain object or array, including array items. It isn't called for anything within a `blackbox` field.
+- It runs after values are converted to the correct type, and before `trimStrings`, `removeEmptyStrings`, `removeNulls`, and `removeDisallowedValues`. It doesn't run for values from `autoValue` or `defaultValue`, which are added later.
+- In an update document, it is called only for values in `$set`, `$setOnInsert`, `$push`, and `$addToSet`.
+- Cleaners of a subschema run only for the keys of that subschema. `extend`, `pick`, `omit`, and `clone` keep the cleaners.
+- The function must be synchronous.
 
 NOTE: The Collection2 package always calls `clean` before every insert, update, or upsert.
 
