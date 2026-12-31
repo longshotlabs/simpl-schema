@@ -59,6 +59,7 @@ There are also reasons not to choose this package. Because of all it does, this 
     - [optional](#optional)
     - [required](#required)
     - [min/max](#minmax)
+    - [minLength/maxLength](#minlengthmaxlength)
     - [exclusiveMin/exclusiveMax](#exclusiveminexclusivemax)
     - [minCount/maxCount](#mincountmaxcount)
     - [allowedValues](#allowedvalues)
@@ -306,7 +307,7 @@ import SimpleSchema from 'simpl-schema'
 const schema = new SimpleSchema({
   name: {
     type: String,
-    max: 40
+    maxLength: 40
   },
   age: {
     type: SimpleSchema.Integer,
@@ -397,8 +398,8 @@ const schema = new SimpleSchema({
   id: SimpleSchema.oneOf(
     {
       type: String,
-      min: 16,
-      max: 16
+      minLength: 16,
+      maxLength: 16
     },
     {
       type: SimpleSchema.Integer,
@@ -498,7 +499,7 @@ You can also add or override keys that are in a [subschema](#subschemas):
 
 ```js
 schema.extend({
-  'address.city': { max: 50 }
+  'address.city': { maxLength: 50 }
 })
 ```
 
@@ -553,7 +554,7 @@ Additional properties are then the same as optional fields with the `SimpleSchem
 ```js
 const schema = new SimpleSchema(
   { name: String },
-  { additionalProperties: { type: String, min: 2 } }
+  { additionalProperties: { type: String, minLength: 2 } }
 )
 ```
 
@@ -763,10 +764,26 @@ const schema = new SimpleSchema(
 _Can also be a function that returns the min/max value_
 
 - If `type` is `Number` or `SimpleSchema.Integer`, these rules define the minimum or maximum numeric value.
-- If `type` is `String`, these rules define the minimum or maximum string length.
+- If `type` is `String`, these rules define the minimum or maximum string length. This is deprecated and may be removed in the next major version. Use [minLength/maxLength](#minlengthmaxlength) instead.
 - If `type` is `Date`, these rules define the minimum or maximum date, inclusive.
 
 You can alternatively provide a function that takes no arguments and returns the appropriate minimum or maximum value. This is useful, for example, if the minimum Date for a field should be "today".
+
+### minLength/maxLength
+
+_Can also be a function that returns the min/max length_
+
+The minimum or maximum number of characters in a string. These are supported only when `type` is `String`. You can't set both `max` and `maxLength`, or both `min` and `minLength`.
+
+```js
+const schema = new SimpleSchema({
+  username: { type: String, minLength: 3, maxLength: 20 }
+})
+```
+
+The validation errors have the same types as when you use `min` and `max` with a string: `SimpleSchema.ErrorTypes.MIN_STRING` and `SimpleSchema.ErrorTypes.MAX_STRING`.
+
+If you extend a schema that uses `max` for a string and want to use `maxLength`, also set `max` to `undefined`.
 
 ### exclusiveMin/exclusiveMax
 
@@ -1424,12 +1441,12 @@ MySchema = new SimpleSchema({
   password: {
     type: String,
     label: 'Enter a password',
-    min: 8
+    minLength: 8
   },
   confirmPassword: {
     type: String,
     label: 'Enter the password again',
-    min: 8,
+    minLength: 8,
     custom() {
       if (this.value !== this.field('password').value) {
         return 'passwordMismatch'
