@@ -8,6 +8,8 @@ const defaultMessages: Record<string, GetMessageFn> = {
   keyNotInSchema: ({ name }) => `${name} is not allowed by the schema`,
   maxCount: ({ maxCount }) => `You cannot specify more than ${String(maxCount)} values`,
   maxDate: ({ max }, label) => `${String(label)} cannot be after ${String(max)}`,
+  maxDepth: ({ maxDepth }, label) =>
+    `${String(label)} is more than ${String(maxDepth)} levels deep`,
   maxNumber: ({ max }, label) => `${String(label)} cannot exceed ${String(max)}`,
   maxNumberExclusive: ({ max }, label) => `${String(label)} must be less than ${String(max)}`,
   maxString: ({ max }, label) => `${String(label)} cannot exceed ${String(max)} characters`,

@@ -3,6 +3,7 @@ import { MongoObject } from 'mongo-object'
 import { SimpleSchema } from '../SimpleSchema.js'
 import { getAdditionalPropertiesSchema } from './additionalProperties.js'
 import { forEachKeyAncestor } from './index.js'
+import { getAllSubschemas, isRecursive } from './recursion.js'
 
 /**
  * Creates a MongoObject that does not look inside of blackbox values, including the items in
@@ -19,7 +20,7 @@ export function createMongoObject(
   isModifier?: boolean
 ): MongoObject {
   const blackboxKeys = new Set(schema.blackboxKeys())
-  if (allowsAdditionalProperties(schema)) {
+  if (allowsAdditionalProperties(schema) || isRecursive(schema)) {
     addBlackboxKeysFromObject(obj, schema, isModifier, blackboxKeys)
   }
 
@@ -33,13 +34,8 @@ export function createMongoObject(
  * @returns True if the schema or any schema within it allows additional properties
  */
 function allowsAdditionalProperties(schema: SimpleSchema): boolean {
-  if (getAdditionalPropertiesSchema(schema) !== null) return true
-  return Object.values(schema.schema()).some(({ type }) =>
-    type.definitions.some(
-      (definition) =>
-        SimpleSchema.isSimpleSchema(definition.type) &&
-        allowsAdditionalProperties(definition.type as SimpleSchema)
-    )
+  return [schema, ...getAllSubschemas(schema)].some(
+    (subschema) => getAdditionalPropertiesSchema(subschema) !== null
   )
 }
 
@@ -49,8 +45,8 @@ function isBlackboxKey(schema: SimpleSchema, key: string): boolean {
 }
 
 /**
- * The names of additional properties are not in the schema, so we have to look at the object to
- * find the ones that have blackbox values.
+ * The names of additional properties are not in the schema, and a recursive schema has no limit to
+ * its keys, so we have to look at the object to find the ones that have blackbox values.
  */
 function addBlackboxKeysFromObject(
   obj: unknown,

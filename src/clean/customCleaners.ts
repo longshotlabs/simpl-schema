@@ -2,7 +2,7 @@ import { MongoObject } from 'mongo-object'
 
 import { SimpleSchema } from '../SimpleSchema.js'
 import { CleanerContext, CleanerFunction, SchemaKeyDefinitionWithOneType } from '../types.js'
-import { getAdditionalPropertiesSchema } from '../utility/additionalProperties.js'
+import { getAllSubschemas } from '../utility/index.js'
 
 function getOwnCleaners(ss: SimpleSchema): CleanerFunction[] {
   // A subschema may be from an older version of this package that doesn't have these
@@ -10,28 +10,34 @@ function getOwnCleaners(ss: SimpleSchema): CleanerFunction[] {
   return ss._cleaners ?? []
 }
 
-function hasOwnOrNestedCleaners(ss: SimpleSchema): boolean {
-  if (getOwnCleaners(ss).length > 0) return true
-
-  const additionalPropertiesSchema = getAdditionalPropertiesSchema(ss)
-  if (additionalPropertiesSchema !== null && hasOwnOrNestedCleaners(additionalPropertiesSchema)) {
-    return true
-  }
-
-  return Object.values(ss.schema()).some((definition) =>
-    definition.type.definitions.some(
-      ({ type }) =>
-        SimpleSchema.isSimpleSchema(type) && hasOwnOrNestedCleaners(type as SimpleSchema)
-    )
-  )
-}
-
 /**
  * @returns Are there any functions from `addCleaner` to run when cleaning with this schema?
  */
 export function hasCleaners(ss: SimpleSchema): boolean {
   // @ts-expect-error okay to use internal within the pkg
-  return SimpleSchema._cleaners.length > 0 || hasOwnOrNestedCleaners(ss)
+  if (SimpleSchema._cleaners.length > 0) return true
+  return [ss, ...getAllSubschemas(ss)].some((schema) => getOwnCleaners(schema).length > 0)
+}
+
+/**
+ * @returns The schema and all subschemas that the key is within, with the innermost first
+ */
+function getSchemasForKey(ss: SimpleSchema, key: string): SimpleSchema[] {
+  const schemas: SimpleSchema[] = []
+  // The parts of the key that we've already checked in each schema
+  const visited = new Map<SimpleSchema, Set<number>>()
+  const visit = (schema: SimpleSchema, innerKey: string): void => {
+    const visitedLengths = visited.get(schema) ?? new Set()
+    if (visitedLengths.has(innerKey.length)) return
+    visited.set(schema, visitedLengths.add(innerKey.length))
+
+    if (!schemas.includes(schema)) schemas.unshift(schema)
+    schema.forEachAncestorSimpleSchema(innerKey, (subschema, _ancestor, remainder) => {
+      visit(subschema, remainder)
+    })
+  }
+  visit(ss, key)
+  return schemas
 }
 
 /**
@@ -44,12 +50,9 @@ export function runCleaners(ss: SimpleSchema, info: Omit<CleanerContext, 'defini
   // What's inside of these is cleaned separately
   if (Array.isArray(info.value) || MongoObject.isBasicObject(info.value)) return info.value
 
-  const schemas = [ss]
-  ss.forEachAncestorSimpleSchema(info.key, (subschema) => {
-    if (!schemas.includes(subschema)) schemas.unshift(subschema)
-  })
   const cleaners: CleanerFunction[] = []
-  for (const schema of schemas) cleaners.push(...getOwnCleaners(schema))
+  for (const schema of getSchemasForKey(ss, info.genericKey))
+    cleaners.push(...getOwnCleaners(schema))
   // @ts-expect-error okay to use internal within the pkg
   cleaners.push(...SimpleSchema._cleaners)
   if (cleaners.length === 0) return info.value

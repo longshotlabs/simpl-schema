@@ -2,6 +2,7 @@ import { MongoObject } from 'mongo-object'
 
 import { SimpleSchema } from './SimpleSchema.js'
 import { ValidationError } from './types.js'
+import { findRecursivePlaces, isRecursive } from './utility/index.js'
 import validateDocument from './validation/validateDocument.js'
 import validateField from './validation/validateField.js'
 import ValidationContext from './ValidationContext.js'
@@ -39,6 +40,16 @@ function doValidation({
   validationContext
 }: DoValidationProps): ValidationError[] {
   const validationErrors: ValidationError[] = []
+
+  // Do this first because everything else is slower when there are more levels. We can't validate
+  // the rest of the object, so this error can't be ignored.
+  if (isRecursive(schema)) {
+    const { tooDeep } = findRecursivePlaces(schema, obj, isModifier)
+    if (tooDeep !== null) {
+      const { key, maxDepth, value } = tooDeep
+      return [{ maxDepth, name: key, type: SimpleSchema.ErrorTypes.MAX_DEPTH, value }]
+    }
+  }
 
   // Kick off the validation
   if (isModifier) {

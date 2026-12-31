@@ -28,29 +28,34 @@ export default function getSubschemaKeys(schema: SimpleSchema, key: string): str
   if (!key.includes('.') || schema._hasSubSchemas === false) return []
 
   let subschemaKeys: string[] = []
-  forEachKeyAncestor(key, (ancestor, remainder) => {
-    if (subschemaKeys.length > 0) return
+  forEachKeyAncestor(
+    key,
+    (ancestor, remainder) => {
+      if (subschemaKeys.length > 0) return
 
-    const genericAncestor = MongoObject.makeKeyGeneric(ancestor)
+      const genericAncestor = MongoObject.makeKeyGeneric(ancestor)
+      // @ts-expect-error It's fine to access private property from here
+      const definitions = schema._schema
+      if (
+        genericAncestor == null ||
+        !Object.prototype.hasOwnProperty.call(definitions, genericAncestor)
+      ) {
+        return
+      }
+
+      for (const { type } of definitions[genericAncestor].type.definitions) {
+        if (!SimpleSchema.isSimpleSchema(type)) continue
+        const subschema = type as SimpleSchema
+        if (subschema.schema(remainder) == null) continue
+        subschemaKeys = [
+          ancestor,
+          ...getSubschemaKeys(subschema, remainder).map((innerKey) => `${ancestor}.${innerKey}`)
+        ]
+        return
+      }
+    },
     // @ts-expect-error It's fine to access private property from here
-    const definitions = schema._schema
-    if (
-      genericAncestor == null ||
-      !Object.prototype.hasOwnProperty.call(definitions, genericAncestor)
-    ) {
-      return
-    }
-
-    for (const { type } of definitions[genericAncestor].type.definitions) {
-      if (!SimpleSchema.isSimpleSchema(type)) continue
-      const subschema = type as SimpleSchema
-      if (subschema.schema(remainder) == null) continue
-      subschemaKeys = [
-        ancestor,
-        ...getSubschemaKeys(subschema, remainder).map((innerKey) => `${ancestor}.${innerKey}`)
-      ]
-      return
-    }
-  })
+    schema._maxKeyPieces
+  )
   return subschemaKeys
 }

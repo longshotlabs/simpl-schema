@@ -9,7 +9,10 @@ import { CleanOptions, NodeContext, SchemaKeyDefinitionWithOneType } from './typ
 import {
   clone,
   createMongoObject,
+  findRecursivePlaces,
+  getRecursiveAutoValues,
   isEmptyObject,
+  isRecursive,
   looksLikeModifier,
   removePrototypePollutionKeys
 } from './utility/index.js'
@@ -74,6 +77,21 @@ function clean(
   if (cleanOptions.mutate === true) removePrototypePollutionKeys(doc)
   if (cleanOptions.mongoObject != null) {
     removePrototypePollutionKeys(cleanOptions.mongoObject.getObject())
+  }
+
+  const hasRecursiveSchema = isRecursive(ss)
+  if (hasRecursiveSchema) {
+    // Do this first because everything else is slower when there are more levels
+    const { tooDeep } = findRecursivePlaces(
+      ss,
+      cleanOptions.mongoObject?.getObject() ?? cleanDoc,
+      cleanOptions.isModifier
+    )
+    if (tooDeep !== null) {
+      throw new Error(
+        `The object can't be cleaned because it is more than ${tooDeep.maxDepth} levels deep. Use the "maxDepth" schema option to change the limit.`
+      )
+    }
   }
 
   const mongoObject =
@@ -256,8 +274,13 @@ function clean(
 
   // Set automatic values
   if (cleanOptions.getAutoValues === true) {
+    const autoValueFunctions = ss.autoValueFunctions()
+    if (hasRecursiveSchema) {
+      const { places } = findRecursivePlaces(ss, mongoObject.getObject(), cleanOptions.isModifier)
+      autoValueFunctions.push(...getRecursiveAutoValues(places))
+    }
     setAutoValues(
-      ss.autoValueFunctions(),
+      autoValueFunctions,
       mongoObject,
       cleanOptions.isModifier || false,
       cleanOptions.isUpsert || false,

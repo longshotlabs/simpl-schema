@@ -144,6 +144,10 @@ export interface SimpleSchemaOptions {
   getErrorMessage?: GetErrorMessageFn
   humanizeAutoLabels?: boolean
   keepRawDefinition?: boolean
+  /**
+   * How many levels deep an object can be when this schema is within itself. 100 by default.
+   */
+  maxDepth?: number
   requiredByDefault?: boolean
 }
 
