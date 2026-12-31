@@ -111,6 +111,15 @@ export default class AutoValueRunner {
 
     const autoValue = func.call(autoValueContext, mongoObject.getObject())
 
+    // Cleaning is synchronous, so a promise would be added to the object rather than its result
+    if (typeof autoValue?.then === 'function') {
+      // The error below is the one that matters
+      Promise.resolve(autoValue).catch(() => {})
+      throw new Error(
+        `The autoValue function for "${affectedKey}" returned a promise, but autoValue functions must be synchronous. Get the value before cleaning and pass it in the "extendAutoValueContext" option instead.`
+      )
+    }
+
     // Update tracking of which keys we've run autovalue for
     this.doneKeys.push(affectedKey)
 
