@@ -32,7 +32,7 @@ function getFieldInfo<ValueType>(mongoObject: MongoObject, key: string): FieldIn
 }
 
 export default class AutoValueRunner {
-  doneKeys: string[] = []
+  doneKeys = new Set<string>()
   options: AutoValueRunnerOptions
 
   constructor(options: AutoValueRunnerOptions) {
@@ -51,7 +51,7 @@ export default class AutoValueRunner {
     } = this.options
 
     // If already called for this key, skip it
-    if (this.doneKeys.includes(affectedKey)) return
+    if (this.doneKeys.has(affectedKey)) return
 
     const fieldParentName = getParentOfKey(affectedKey, true)
     const parentFieldInfo = getFieldInfo<any>(mongoObject, fieldParentName.slice(0, -1))
@@ -121,7 +121,7 @@ export default class AutoValueRunner {
     }
 
     // Update tracking of which keys we've run autovalue for
-    this.doneKeys.push(affectedKey)
+    this.doneKeys.add(affectedKey)
 
     if (doUnset && position != null) mongoObject.removeValueForPosition(position)
 

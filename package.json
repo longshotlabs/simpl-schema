@@ -42,7 +42,7 @@
     "test:watch": "npm test -- --watch"
   },
   "dependencies": {
-    "mongo-object": "^3.1.5"
+    "mongo-object": "^3.1.6"
   },
   "devDependencies": {
     "@types/json-schema": "^7.0.15",

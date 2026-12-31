@@ -1184,4 +1184,102 @@ describe('autoValue', function () {
       expect(context.validationErrors()).toEqual([])
     })
   })
+
+  describe('fields within array items in a modifier', function () {
+    let calls: string[] = []
+    const updated = {
+      type: String,
+      optional: true,
+      autoValue(this: { isSet: boolean; key: string }) {
+        calls.push(this.key)
+        return this.isSet ? undefined : 'now'
+      }
+    }
+    const schema = new SimpleSchema({
+      title: { type: String, optional: true },
+      people: { type: Array, optional: true },
+      'people.$': Object,
+      'people.$.name': { type: String, optional: true },
+      'people.$.role': { type: String, defaultValue: 'user' },
+      'people.$.tags': { type: Array, optional: true },
+      'people.$.tags.$': String,
+      'people.$.updated': updated,
+      'people.$.pets': { type: Array, optional: true },
+      'people.$.pets.$': Object,
+      'people.$.pets.$.name': { type: String, optional: true },
+      'people.$.pets.$.updated': updated
+    })
+
+    beforeEach(function () {
+      calls = []
+    })
+
+    it('does not add values if no items are updated', function () {
+      for (const modifier of [
+        { $set: { title: 'a' } },
+        { $unset: { title: '' } },
+        { $unset: { people: '' } }
+      ]) {
+        expect(schema.clean(modifier)).toEqual(modifier)
+        expect(schema.clean(modifier, { isUpsert: true })).toEqual(modifier)
+      }
+      expect(calls).toEqual([])
+    })
+
+    it('adds values to each item that is updated', function () {
+      for (const operator of ['0', '$', '$[]', '$[person]']) {
+        const key = `people.${operator}`
+        expect(schema.clean({ $set: { [`${key}.name`]: 'a' } })).toEqual({
+          $set: { [`${key}.name`]: 'a', [`${key}.updated`]: 'now' }
+        })
+        expect(schema.clean({ $unset: { [`${key}.name`]: '' } })).toEqual({
+          $unset: { [`${key}.name`]: '' },
+          $set: { [`${key}.updated`]: 'now' }
+        })
+        expect(schema.clean({ $push: { [`${key}.tags`]: 'a' } })).toEqual({
+          $push: { [`${key}.tags`]: 'a' },
+          $set: { [`${key}.updated`]: 'now' }
+        })
+        expect(schema.clean({ $set: { [`${key}.pets.1.name`]: 'a' } })).toEqual({
+          $set: {
+            [`${key}.pets.1.name`]: 'a',
+            [`${key}.updated`]: 'now',
+            [`${key}.pets.1.updated`]: 'now'
+          }
+        })
+      }
+
+      calls = []
+      expect(
+        schema.clean({
+          $set: { 'people.0.name': 'a', 'people.1.updated': 'b', 'people.2': { name: 'c' } },
+          $unset: { 'people.0.role': '', 'people.3.name': '' }
+        })
+      ).toEqual({
+        $set: {
+          'people.0.name': 'a',
+          'people.0.updated': 'now',
+          'people.1.updated': 'b',
+          'people.2': { name: 'c', role: 'user', updated: 'now' },
+          'people.3.updated': 'now'
+        },
+        $unset: { 'people.0.role': '', 'people.3.name': '' }
+      })
+      expect(calls.toSorted()).toEqual([
+        'people.0.updated',
+        'people.1.updated',
+        'people.2.updated',
+        'people.3.updated'
+      ])
+    })
+
+    it('adds default values for upserts only if the item is created', function () {
+      expect(schema.clean({ $set: { 'people.0.name': 'a' } }, { isUpsert: true })).toEqual({
+        $set: { 'people.0.name': 'a', 'people.0.updated': 'now' },
+        $setOnInsert: { 'people.0.role': 'user' }
+      })
+      const modifier = { $unset: { 'people.0.name': '' } }
+      expect(schema.clean(modifier, { isUpsert: true })).toEqual(modifier)
+    })
+  })
 })
