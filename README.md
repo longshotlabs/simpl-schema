@@ -945,6 +945,7 @@ Any other return value will be used as the field's value. You may also return sp
 
 #### autoValue gotchas
 
+- An `autoValue` function must be synchronous. If it returns a promise, such as when it's an `async` function, `clean` throws an error. Get the value before you call `clean`, and then pass it in the `extendAutoValueContext` option.
 - If your autoValue for one field relies on the autoValue or defaultValue of another field, make sure that the other field is listed before the field that relies on it in the schema. autoValues are run in order from least nested, to most nested, so you can assume that parent values will be set, but for fields at the same level, schema order matters. Refer to [issue #204](https://github.com/longshotlabs/simpl-schema/issues/204).
 - When cleaning a normal object, the `autoValue` function for a nested field runs only if its parent object exists. For example, the `autoValue` for `address.city` does not run when cleaning `{}`. If you need it to run, add `defaultValue: {}` to all ancestor objects.
 - Apart from that, an `autoValue` function will always run during cleaning even if that field is not in the object being cleaned. This allows you to provide complex default values. If your function applies only when there is a value, you should add `if (!this.isSet) return;` at the top.
