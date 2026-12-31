@@ -4,6 +4,9 @@ import { ValidatorContext } from '../types.js'
 function allowedValuesValidator(this: ValidatorContext): undefined | true | string {
   if (!this.valueShouldBeChecked) return
 
+  // The numbers in a $bit operator are not the new value of the field
+  if (this.operator === '$bit') return
+
   const { allowedValues } = this.definition
   if (allowedValues == null) return
 

@@ -257,7 +257,11 @@ export default function validateField(props: ValidateFieldProps): ValidationErro
             }
           }
 
-          if (val !== undefined && SimpleSchema.isSimpleSchema(nonAnyTypeDefinition.type)) {
+          if (
+            val !== undefined &&
+            op !== '$bit' &&
+            SimpleSchema.isSimpleSchema(nonAnyTypeDefinition.type)
+          ) {
             const itemErrors = validateField({
               extendedCustomContext,
               keysToValidate,
@@ -325,6 +329,9 @@ export default function validateField(props: ValidateFieldProps): ValidationErro
         ]
       }
     }
+
+    // The keys of a $bit value are operations rather than fields
+    if (op === '$bit') return fieldValidationErrors
 
     // Loop through arrays
     if (Array.isArray(val)) {
