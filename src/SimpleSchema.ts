@@ -1228,8 +1228,8 @@ class SimpleSchema {
 
   // Returns a string message for the given error type and key.
   // Defers to a user-provided getErrorMessage function, which
-  // can do custom messages and translations, or falls back to
-  // built-in English defaults.
+  // can do custom messages and translations, or falls back to the
+  // `message` property of the error and then built-in English defaults.
   messageForError(errorInfo: ValidationError): string {
     const { name } = errorInfo
 
@@ -1245,6 +1245,9 @@ class SimpleSchema {
       message = globalThis.simpleSchemaGlobalConfig?.getErrorMessage(errorInfo, label)
       if (message !== undefined) return message
     }
+
+    // Custom validators may include a message in the error
+    if (typeof errorInfo.message === 'string' && errorInfo.message !== '') return errorInfo.message
 
     return getDefaultErrorMessage(errorInfo, label)
   }
