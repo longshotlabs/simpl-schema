@@ -67,6 +67,7 @@ There are also reasons not to choose this package. Because of all it does, this 
     - [blackbox](#blackbox)
     - [trim](#trim)
     - [custom](#custom)
+    - [validationMessages](#validationmessages)
     - [defaultValue](#defaultvalue)
     - [autoValue](#autovalue)
       - [autoValue gotchas](#autovalue-gotchas)
@@ -841,6 +842,38 @@ When you call `simpleSchemaInstance.clean()` with `trimStrings` set to `true`, a
 
 Refer to the [Custom Validation](#custom-field-validation) section.
 
+### validationMessages
+
+Set this to use your own messages for the validation errors of one field. The property names are error types, which can be any of the `SimpleSchema.ErrorTypes` or a custom type that your validator returns. Each value is a string or a function that receives the validation error and the field label.
+
+```js
+const schema = new SimpleSchema({
+  port: {
+    type: Number,
+    max: 65535,
+    validationMessages: {
+      [SimpleSchema.ErrorTypes.MAX_NUMBER]: 'Port must be 65535 or less',
+      [SimpleSchema.ErrorTypes.REQUIRED]: (error, label) => `${label} is missing`
+    }
+  }
+})
+```
+
+To use the same message for every error, set `validationMessages` to a single string or function:
+
+```js
+port: {
+  type: Number,
+  max: 65535,
+  validationMessages: 'Port must be between 0 and 65535'
+}
+```
+
+- These messages are used before those from any `getErrorMessage` function. For error types that have no message here, or if your function returns `undefined`, the message is chosen as described in [Customizing Validation Messages](#customizing-validation-messages).
+- Functions are called each time a message is needed, so they can return a translation for the current language.
+- The messages are only for errors of the field itself. To set messages for array items, add `validationMessages` to the item field, such as `'ports.$'`.
+- When you extend a schema, `validationMessages` for a field replaces all messages that the field had.
+
 ### defaultValue
 
 _Used by the cleaning process but not by validation_
@@ -1242,7 +1275,7 @@ There may be a `message` property, but usually the error message is constructed 
 
 ## Customizing Validation Messages
 
-The built-in validation errors have built-in English messages associated with them. However, if you have custom validation error types, need messages in other languages, or just want to change some default messages, you will want to register a `getErrorMessage` function for your schema.
+The built-in validation errors have built-in English messages associated with them. However, if you have custom validation error types, need messages in other languages, or just want to change some default messages, you will want to register a `getErrorMessage` function for your schema. To set messages for only one field, use [validationMessages](#validationmessages).
 
 ```js
 const schema = new SimpleSchema(

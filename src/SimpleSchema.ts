@@ -21,6 +21,8 @@ import {
   StandardSchemaKeyDefinitionWithSimpleTypes,
   SupportedTypes,
   ValidationError,
+  ValidationMessage,
+  ValidationMessages,
   ValidationOptions,
   ValidatorFunction
 } from './types.js'
@@ -42,7 +44,8 @@ export const schemaDefinitionOptions = [
   'label',
   'optional',
   'required',
-  'type'
+  'type',
+  'validationMessages'
 ]
 
 const oneOfProps = [
@@ -1235,7 +1238,9 @@ class SimpleSchema {
 
     const label = this.label(name)
 
-    let message: string | undefined
+    let message = getFieldMessage(this.get(name, 'validationMessages'), errorInfo, label)
+    if (message !== undefined) return message
+
     if (this._constructorOptions.getErrorMessage !== undefined) {
       message = this._constructorOptions.getErrorMessage(errorInfo, label)
       if (message !== undefined) return message
@@ -1467,6 +1472,8 @@ function checkAndScrubDefinition(
     }
   })
 
+  checkValidationMessages(fieldName, definition.validationMessages)
+
   // Make sure the `type`s are OK
   let couldBeArray = false
   definition.type.definitions.forEach(({ blackbox, regEx, type }) => {
@@ -1570,6 +1577,41 @@ function checkAndScrubDefinition(
       definition.label = inflectedLabel(fieldName, options.humanizeAutoLabels)
     }
   }
+}
+
+function checkValidationMessages(fieldName: string, validationMessages: unknown): void {
+  if (validationMessages === undefined) return
+
+  const messages =
+    typeof validationMessages === 'object' &&
+    validationMessages !== null &&
+    !Array.isArray(validationMessages)
+      ? Object.values(validationMessages)
+      : [validationMessages]
+
+  if (!messages.every((message) => typeof message === 'string' || typeof message === 'function')) {
+    throw new Error(
+      `Invalid definition for ${fieldName} field: "validationMessages" must be a string, a function, or an object in which every value is a string or a function`
+    )
+  }
+}
+
+/**
+ * @returns The message that the `validationMessages` property of a field has for an error, if any
+ */
+function getFieldMessage(
+  validationMessages: ValidationMessages | undefined,
+  error: ValidationError,
+  label: string | null
+): string | undefined {
+  let message: ValidationMessage | undefined
+  if (typeof validationMessages !== 'object') {
+    message = validationMessages
+  } else if (Object.prototype.hasOwnProperty.call(validationMessages, error.type)) {
+    message = validationMessages[error.type]
+  }
+
+  return typeof message === 'function' ? message(error, label) : message
 }
 
 function getNoLabel(): undefined {}
