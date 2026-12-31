@@ -113,6 +113,11 @@ export interface NodeContext {
 export type GetErrorMessageFn = (error: ValidationError, label: string | null) => string | undefined
 
 export interface SimpleSchemaOptions {
+  /**
+   * Allow top-level keys that are not in this schema? Pass a definition to clean and validate
+   * their values. This does not affect the keys of nested objects. `false` by default.
+   */
+  additionalProperties?: boolean | SchemaKeyDefinitionWithShorthand
   clean?: CleanOptions
   defaultLabel?: string
   /**

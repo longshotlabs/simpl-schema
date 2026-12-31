@@ -146,3 +146,8 @@ export { humanize } from './humanize.js'
 export { createMongoObject } from './createMongoObject.js'
 export { createParentSchemaContext } from './parentSchemaContext.js'
 export { isPrototypePollutionKey, removePrototypePollutionKeys } from './unsafeKeys.js'
+export {
+  ADDITIONAL_PROPERTY_KEY,
+  getAdditionalPropertiesSchema,
+  getAdditionalPropertyInfo
+} from './additionalProperties.js'

@@ -25,8 +25,10 @@ import {
   ValidatorFunction
 } from './types.js'
 import {
+  ADDITIONAL_PROPERTY_KEY,
   createMongoObject,
   forEachKeyAncestor,
+  getAdditionalPropertyInfo,
   humanize,
   isEmptyObject,
   looksLikeModifier,
@@ -92,6 +94,7 @@ class SimpleSchema {
    * should add the option names to this set.
    */
   public static supportedConstructorOptions = new Set([
+    'additionalProperties',
     'clean',
     'extendedCustomContext',
     'getErrorMessage',
@@ -143,6 +146,7 @@ class SimpleSchema {
 
   private static readonly _docValidators: DocValidatorFunction[] = []
   private static readonly _validators: ValidatorFunction[] = []
+  private _additionalPropertiesSchema: SimpleSchema | null = null
   private _autoValues: AutoValueFunctionDetails[] = []
   private _blackboxKeys = new Set<string>()
   private _cleanOptions: CleanOptions = {}
@@ -202,6 +206,19 @@ class SimpleSchema {
     key: string,
     func: (ssInstance: SimpleSchema, ancestor: string, ancestorGenericKey: string) => void
   ): void {
+    const additionalProperty = getAdditionalPropertyInfo(this, key)
+    if (additionalProperty !== null) {
+      const { innerKey, name, schema } = additionalProperty
+      schema.forEachAncestorSimpleSchema(innerKey, (ssInstance, ancestor, ancestorGenericKey) => {
+        func(
+          ssInstance,
+          `${name}${ancestor.slice(ADDITIONAL_PROPERTY_KEY.length)}`,
+          ancestorGenericKey
+        )
+      })
+      return
+    }
+
     if (!this._hasSubSchemas) return
     const genericKey = makeKeyGenericFast(key)
     if (genericKey == null || genericKey.indexOf('.') === -1) return
@@ -283,6 +300,11 @@ class SimpleSchema {
   schema(key?: string): ResolvedSchemaDefinition | StandardSchemaKeyDefinition | null {
     if (key == null) return this._schema
 
+    const additionalProperty = getAdditionalPropertyInfo(this, key)
+    if (additionalProperty !== null) {
+      return additionalProperty.schema.schema(additionalProperty.innerKey)
+    }
+
     const genericKey = makeKeyGenericFast(key)
     let keySchema: StandardSchemaKeyDefinition | null | undefined =
       genericKey == null
@@ -316,6 +338,11 @@ class SimpleSchema {
    * use the `keepRawDefinition` constructor option and the `rawDefinition` property.
    */
   schemas(key: string): StandardSchemaKeyDefinition[] {
+    const additionalProperty = getAdditionalPropertyInfo(this, key)
+    if (additionalProperty !== null) {
+      return additionalProperty.schema.schemas(additionalProperty.innerKey)
+    }
+
     const schemas: StandardSchemaKeyDefinition[] = []
 
     const genericKey = makeKeyGenericFast(key)
@@ -432,7 +459,10 @@ class SimpleSchema {
           })
           // Inflect label if undefined
           if (prop === 'label' && typeof newObj.label !== 'string') {
-            newObj.label = inflectedLabel(key, this._constructorOptions.humanizeAutoLabels)
+            newObj.label = inflectedLabel(
+              makeKeyGenericFast(key) ?? key,
+              this._constructorOptions.humanizeAutoLabels
+            )
           }
         } else {
           newObj[prop] = val
@@ -515,6 +545,11 @@ class SimpleSchema {
    * @param key Generic or specific schema key
    */
   getObjectSchema(key: string): SimpleSchema {
+    const additionalProperty = getAdditionalPropertyInfo(this, key)
+    if (additionalProperty !== null) {
+      return additionalProperty.schema.getObjectSchema(additionalProperty.innerKey)
+    }
+
     const newSchemaDef: SchemaDefinition = {}
     const genericKey = MongoObject.makeKeyGeneric(key)
     if (genericKey == null) throw new Error(`Unable to make a generic key for ${key}`)
@@ -537,7 +572,12 @@ class SimpleSchema {
     }
     collect(this, '')
 
-    const objectSchema = this._copyWithSchema(newSchemaDef)
+    // This option is only for the object that it was set for
+    const definition = this.schema(genericKey)
+    const subschema = definition == null ? null : getOnlySubschema(definition)
+    const objectSchema = this._copyWithSchema(newSchemaDef, {
+      additionalProperties: subschema?._constructorOptions?.additionalProperties ?? false
+    })
     // These were written for the whole document rather than for this object
     objectSchema._validators = []
     objectSchema._docValidators = []
@@ -596,6 +636,12 @@ class SimpleSchema {
    */
   keyIsInBlackBox(key: string): boolean {
     if (typeof key !== 'string' || key.indexOf('.') === -1) return false
+
+    const additionalProperty = getAdditionalPropertyInfo(this, key)
+    if (additionalProperty !== null) {
+      return additionalProperty.schema.keyIsInBlackBox(additionalProperty.innerKey)
+    }
+
     if (this._blackboxKeys.size === 0 && !this._hasSubSchemas) return false
 
     const genericKey = makeKeyGenericFast(key)
@@ -645,6 +691,11 @@ class SimpleSchema {
 
     // Direct match in this schema
     if (Object.prototype.hasOwnProperty.call(this._schema, key)) return true
+
+    const additionalProperty = getAdditionalPropertyInfo(this, key)
+    if (additionalProperty !== null) {
+      return additionalProperty.schema.allowsKey(additionalProperty.innerKey)
+    }
 
     // Ancestor checks only apply to dot-delimited keys when blackbox keys or subschemas exist
     if (key.indexOf('.') === -1) return false
@@ -742,6 +793,11 @@ class SimpleSchema {
   objectKeys(keyPrefix?: string): string[] {
     if (keyPrefix == null) return this._firstLevelSchemaKeys
 
+    const additionalProperty = getAdditionalPropertyInfo(this, keyPrefix)
+    if (additionalProperty !== null) {
+      return additionalProperty.schema.objectKeys(additionalProperty.innerKey)
+    }
+
     const keys = this._getObjectKeysMap().get(keyPrefix)
     return keys !== undefined ? [...keys] : []
   }
@@ -751,10 +807,11 @@ class SimpleSchema {
    * and options, but with different keys as defined in `schema` argument
    *
    * @param schema
+   * @param options Constructor options that are different from the ones for this schema
    * @returns The new SimpleSchema instance (chainable)
    */
-  _copyWithSchema(schema: SchemaDefinition): SimpleSchema {
-    const cl = new SimpleSchema(schema, { ...this._constructorOptions })
+  _copyWithSchema(schema: SchemaDefinition, options: SimpleSchemaOptions = {}): SimpleSchema {
+    const cl = new SimpleSchema(schema, { ...this._constructorOptions, ...options })
     cl._cleanOptions = { ...this._cleanOptions }
     cl._validators = [...this._validators]
     cl._docValidators = [...this._docValidators]
@@ -902,6 +959,8 @@ class SimpleSchema {
         })
       }
     })
+
+    this._additionalPropertiesSchema = createAdditionalPropertiesSchema(this._constructorOptions)
 
     if (this._rawDefinition != null) {
       this._rawDefinition = mergeRawDefinitions(
@@ -1511,6 +1570,55 @@ function checkAndScrubDefinition(
       definition.label = inflectedLabel(fieldName, options.humanizeAutoLabels)
     }
   }
+}
+
+function getNoLabel(): undefined {}
+
+/**
+ * @param options The constructor options of a schema
+ * @returns A schema that has the definition for additional properties as its only field, or `null`
+ *   if they aren't allowed. The field is always optional.
+ */
+function createAdditionalPropertiesSchema(options: SimpleSchemaOptions): SimpleSchema | null {
+  const { additionalProperties, ...otherOptions } = options
+  if (additionalProperties == null || additionalProperties === false) return null
+
+  const schemaObj = expandShorthand({
+    [ADDITIONAL_PROPERTY_KEY]:
+      additionalProperties === true ? SimpleSchema.Any : additionalProperties
+  } as SchemaDefinitionWithShorthand)
+
+  const definition = schemaObj[ADDITIONAL_PROPERTY_KEY]
+  if (
+    (definition.required != null && definition.required !== false) ||
+    (definition.optional != null && definition.optional !== true)
+  ) {
+    throw new Error('The "additionalProperties" option cannot have a definition that is required')
+  }
+  definition.optional = true
+
+  // When a label function returns nothing, the label is based on the key, which has the name of
+  // the additional property
+  if (options.defaultLabel == null && SimpleSchema.defaultLabel == null) {
+    for (const fieldDefinition of Object.values(schemaObj)) {
+      fieldDefinition.label ??= getNoLabel as unknown as () => string
+    }
+  }
+
+  const schema = new SimpleSchema(schemaObj, {
+    ...otherOptions,
+    additionalProperties: false,
+    keepRawDefinition: false
+  })
+
+  // We look for automatic values by key, and the names of additional properties are not known
+  if (schema.autoValueFunctions().length > 0) {
+    throw new Error(
+      'The "additionalProperties" option cannot have a definition with "autoValue" or "defaultValue", including within a subschema'
+    )
+  }
+
+  return schema
 }
 
 function warnAboutUnsupportedOptions(options: SimpleSchemaOptions): void {

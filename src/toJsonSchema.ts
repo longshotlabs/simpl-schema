@@ -2,6 +2,7 @@ import type { JSONSchema7 } from 'json-schema'
 
 import { SimpleSchema } from './SimpleSchema.js'
 import { SchemaKeyDefinitionWithOneType } from './types.js'
+import { ADDITIONAL_PROPERTY_KEY, getAdditionalPropertiesSchema } from './utility/index.js'
 
 const jsonSchemaVersion = 'https://json-schema.org/draft/2020-12/schema'
 
@@ -46,14 +47,19 @@ function toJsProperties(ss: SimpleSchema): {
   return { properties, required }
 }
 
-function toJSObj(
-  simpleSchema: SimpleSchema,
-  additionalProperties: boolean = false
-): JSONSchema7 | null {
+function getAdditionalProperties(simpleSchema: SimpleSchema): boolean | JSONSchema7 {
+  const schema = getAdditionalPropertiesSchema(simpleSchema)
+  if (schema === null) return false
+  const jsonSchema = fieldDefToJsonSchema(schema, ADDITIONAL_PROPERTY_KEY)
+  // An empty object means any type
+  return jsonSchema === null || Object.keys(jsonSchema).length === 0 ? true : jsonSchema
+}
+
+function toJSObj(simpleSchema: SimpleSchema, blackbox: boolean = false): JSONSchema7 | null {
   return {
     type: 'object',
     ...toJsProperties(simpleSchema),
-    additionalProperties
+    additionalProperties: blackbox || getAdditionalProperties(simpleSchema)
   }
 }
 
