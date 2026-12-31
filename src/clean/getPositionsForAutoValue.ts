@@ -90,37 +90,23 @@ export default function getPositionsForAutoValue({
     })
   } else if (parentPath.slice(-2) !== '.$') {
     // positions that will create parentPath
+    const parentPieceCount = parentPath.split('.').length
     mongoObject.getPositionsThatCreateGenericKey(parentPath).forEach((info) => {
-      const { operator, position } = info
-      let wouldBePosition: string
-      if (operator != null) {
-        const next = position.slice(position.indexOf('[') + 1, position.indexOf(']'))
-        const nextPieces = next.split('.')
+      // Only a modifier has these. The parent is generic, but the new key must be specific.
+      const specificParentPath = info.key.split('.').slice(0, parentPieceCount).join('.')
+      // MongoObject can't set a value for a key that has an array filter, such as `a.$[b].c`
+      if (specificParentPath.includes('[')) return
 
-        const newPieces = []
-        let newKey = ''
-        while (nextPieces.length > 0 && newKey !== parentPath) {
-          newPieces.push(nextPieces.shift())
-          newKey = newPieces.join('.')
-        }
-        newKey = `${newKey}.${fieldName.slice(newKey.length + 1)}`
-        wouldBePosition = `$set[${newKey}]`
-      } else {
-        const lastPart2 = getLastPartOfKey(fieldName, parentPath)
-        const lastPartWithBraces2 = lastPart2.replace(/\./g, '][')
-        wouldBePosition = `${position.slice(0, position.lastIndexOf('['))}[${lastPartWithBraces2}]`
-      }
+      const key = `${specificParentPath}.${lastPart}`
+      const wouldBePosition = `$set[${key}]`
       if (positions.find((item) => item.position === wouldBePosition) == null) {
-        const key = MongoObject._positionToKey(wouldBePosition)
-        if (key != null) {
-          positions.push({
-            key,
-            // @ts-expect-error incorrect type in mongo-object package
-            value: undefined,
-            operator: operator == null ? null : '$set',
-            position: wouldBePosition
-          })
-        }
+        positions.push({
+          key,
+          // @ts-expect-error incorrect type in mongo-object package
+          value: undefined,
+          operator: '$set',
+          position: wouldBePosition
+        })
       }
     })
   }
