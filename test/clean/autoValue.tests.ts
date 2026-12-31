@@ -2,6 +2,26 @@ import { expect } from 'expect'
 
 import { SimpleSchema } from '../../src/SimpleSchema.js'
 
+function getPeopleSchema(calledKeys: string[] = []): SimpleSchema {
+  const address = new SimpleSchema({
+    city: { type: String, optional: true },
+    country: { type: String, defaultValue: 'US' },
+    updated: {
+      type: Boolean,
+      optional: true,
+      autoValue() {
+        calledKeys.push(this.key as string)
+        return true
+      }
+    }
+  })
+  return new SimpleSchema({
+    people: { type: Array, optional: true },
+    'people.$': Object,
+    'people.$.address': { type: address, optional: true }
+  })
+}
+
 describe('autoValue', function () {
   describe('has correct information in function context', function () {
     it('empty', function () {
@@ -1090,5 +1110,38 @@ describe('autoValue', function () {
         obj: doc
       }
     ])
+  })
+
+  describe('updating a key that is within an array item', function () {
+    it('uses the same array index for automatic values', function () {
+      const calledKeys: string[] = []
+      expect(
+        getPeopleSchema(calledKeys).clean({
+          $set: { 'people.0.address.city': 'a', 'people.12.address.city': 'b' }
+        })
+      ).toEqual({
+        $set: {
+          'people.0.address.city': 'a',
+          'people.0.address.updated': true,
+          'people.12.address.city': 'b',
+          'people.12.address.updated': true
+        }
+      })
+      expect(calledKeys).toEqual(['people.0.address.updated', 'people.12.address.updated'])
+    })
+
+    it('uses the positional operator for automatic values', function () {
+      expect(getPeopleSchema().clean({ $set: { 'people.$.address.city': 'a' } })).toEqual({
+        $set: { 'people.$.address.city': 'a', 'people.$.address.updated': true }
+      })
+    })
+
+    it('results in a valid modifier', function () {
+      const schema = getPeopleSchema()
+      const context = schema.newContext()
+      const modifier = schema.clean({ $set: { 'people.0.address.city': 'a' } })
+      context.validate(modifier, { modifier: true })
+      expect(context.validationErrors()).toEqual([])
+    })
   })
 })
