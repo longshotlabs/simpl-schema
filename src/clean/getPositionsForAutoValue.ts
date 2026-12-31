@@ -2,6 +2,9 @@ import { escapePositionPiece, MongoObject } from 'mongo-object'
 
 import { getLastPartOfKey, getParentOfKey } from '../utility/index.js'
 
+// The items for these are conditions or must match exactly, so nothing should be added to them
+const operatorsThatRemoveItems = ['$pull', '$pullAll']
+
 interface GetPositionsForAutoValueProps {
   fieldName: string
   isModifier?: boolean
@@ -80,12 +83,20 @@ export default function getPositionsForAutoValue({
     parentPositions.forEach((info) => {
       const childPosition = `${info.position}[${lastPartWithBraces}]`
       if (positions.find((i) => i.position === childPosition) == null) {
+        // MongoObject does not list positions within blackbox objects,
+        // so there may already be a value here
+        const value = mongoObject.getValueForPosition(childPosition)
+        if (
+          value === undefined &&
+          info.operator !== null &&
+          operatorsThatRemoveItems.includes(info.operator)
+        ) {
+          return
+        }
         positions.push({
           key: `${info.key}.${lastPart}`,
-          // MongoObject does not list positions within blackbox objects,
-          // so there may already be a value here
           // @ts-expect-error incorrect type in mongo-object package
-          value: mongoObject.getValueForPosition(childPosition),
+          value,
           operator: info.operator,
           position: childPosition
         })
@@ -113,7 +124,12 @@ export default function getPositionsForAutoValue({
 
   // If we made it this far, we still want to call the autoValue
   // function once for the field, so we'll add a would-be position for it.
-  if (positions.length === 0 && isModifier === true && isUpsert !== true) {
+  if (
+    positions.length === 0 &&
+    parentPositions.length === 0 &&
+    isModifier === true &&
+    isUpsert !== true
+  ) {
     positions.push({
       key: fieldName,
       // @ts-expect-error incorrect type in mongo-object package

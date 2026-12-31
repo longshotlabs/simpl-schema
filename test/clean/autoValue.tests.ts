@@ -694,6 +694,46 @@ describe('autoValue', function () {
     expect(called).toBe(true)
   })
 
+  it('does not add values to the items for $pull and $pullAll', function () {
+    const calls: string[] = []
+    const schema = new SimpleSchema({
+      people: { type: Array, optional: true },
+      'people.$': Object,
+      'people.$.age': { type: Number, optional: true },
+      'people.$.name': {
+        type: String,
+        optional: true,
+        autoValue() {
+          calls.push(this.key)
+          return this.isSet ? (this.value as string).toLowerCase() : 'none'
+        }
+      },
+      'people.$.role': { type: String, defaultValue: 'user' }
+    })
+
+    for (const modifier of [
+      { $pull: { people: { age: 5 } } },
+      { $pull: { people: { age: { $gt: 5 } } } },
+      { $pull: { people: { $or: [{ age: 5 }, { age: 6 }] } } },
+      { $pullAll: { people: [{ age: 5 }, { age: 6 }] } }
+    ]) {
+      expect(schema.clean(modifier)).toEqual(modifier)
+      expect(schema.clean(modifier, { isUpsert: true })).toEqual(modifier)
+    }
+    expect(calls).toEqual([])
+
+    // Still called when there is a value
+    expect(schema.clean({ $pull: { people: { name: 'A' } } })).toEqual({
+      $pull: { people: { name: 'a' } }
+    })
+    expect(calls).toEqual(['people.0.name'])
+
+    // Items that are added still get them
+    expect(schema.clean({ $push: { people: { age: 5 } } })).toEqual({
+      $push: { people: { age: 5, name: 'none', role: 'user' } }
+    })
+  })
+
   it('issue 340', function () {
     let called = 0
 
