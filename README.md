@@ -1145,12 +1145,20 @@ All custom validation functions work the same way. First, do the necessary custo
 
 - If you return a built-in string, it's best to use the `SimpleSchema.ErrorTypes` constants.
 - If you return a custom string, you'll usually want to [define a message for it](#customizing-validation-messages).
-- If you return an object, it must have a `type` property set to the error type string. Any other properties you add are included in the validation error, so you can use them in your `getErrorMessage` function. The `name` and `value` properties are set for you unless you override them.
+- If you return an object, it must have a `type` property set to the error type string. You can also set the `message` property to the message to use for the error. Any other properties you add are included in the validation error, so you can use them in your `getErrorMessage` function. The `name` and `value` properties are set for you unless you override them.
 
 ```js
 custom() {
   if (this.value !== this.field('password').value) {
     return { type: 'passwordMismatch', otherField: 'password' }
+  }
+}
+```
+
+```js
+custom() {
+  if (this.value < 1024) {
+    return { type: 'reservedPort', message: 'Ports below 1024 are reserved' }
   }
 }
 ```
@@ -1220,8 +1228,9 @@ If you want to display an arbitrary validation error and it is not possible to u
 - `name`: The schema key as specified in the schema.
 - `type`: The type of error. Any string you want, or one of the strings in the `SimpleSchema.ErrorTypes` list.
 - `value`: Optional. The value that was not valid. Will be used to replace the `[value]` placeholder in error messages.
+- `message`: Optional. The message for this error.
 
-If you use a custom string for `type`, be sure to register a getErrorMessage function. (See [Customizing Validation Messages](#customizing-validation-messages)).
+If you use a custom string for `type` and don't include a `message`, be sure to register a getErrorMessage function. (See [Customizing Validation Messages](#customizing-validation-messages)).
 
 Example:
 
@@ -1269,7 +1278,7 @@ globalThis.simpleSchemaGlobalConfig = {
 }
 ```
 
-A `getErrorMessage` function in schema options will be tried before a global `getErrorMessage` function. If the schema `getErrorMessage` returns `undefined`, the global `getErrorMessage` will be called, and if that returns `undefined`, the built-in English message will be used.
+A `getErrorMessage` function in schema options will be tried before a global `getErrorMessage` function. If the schema `getErrorMessage` returns `undefined`, the global `getErrorMessage` will be called, and if that returns `undefined`, the `message` property of the validation error will be used if it has one. Otherwise the built-in English message will be used.
 
 ## Other Validation Context Methods
 
