@@ -2,6 +2,7 @@ import { MongoObject } from 'mongo-object'
 
 import cleanBitOperator from './clean/cleanBitOperator.js'
 import convertToProperType from './clean/convertToProperType.js'
+import { hasCleaners, runCleaners } from './clean/customCleaners.js'
 import setAutoValues from './clean/setAutoValues.js'
 import { SimpleSchema } from './SimpleSchema.js'
 import { CleanOptions, NodeContext, SchemaKeyDefinitionWithOneType } from './types.js'
@@ -78,8 +79,11 @@ function clean(
   const mongoObject =
     cleanOptions.mongoObject ?? createMongoObject(cleanDoc, ss, cleanOptions.isModifier)
 
+  const hasCustomCleaners = hasCleaners(ss)
+
   // Clean loop
   if (
+    hasCustomCleaners ||
     cleanOptions.filter === true ||
     cleanOptions.autoConvert === true ||
     cleanOptions.removeDisallowedValues === true ||
@@ -158,6 +162,24 @@ function clean(
             log(
               `SimpleSchema.clean: auto-converted value ${String(val)} from ${typeof val} to ${typeof newVal} for ${gKey}`
             )
+            val = newVal
+            this.updateValue(newVal)
+          }
+        }
+
+        // Run custom cleaners before the steps below so that those apply to the new values, too
+        if (
+          hasCustomCleaners &&
+          (this.operator == null || operatorsThatSetValue.includes(this.operator))
+        ) {
+          const newVal = runCleaners(ss, {
+            genericKey: gKey,
+            isModifier: cleanOptions.isModifier === true,
+            key: this.key,
+            operator: this.operator,
+            value: val
+          })
+          if (newVal !== val) {
             val = newVal
             this.updateValue(newVal)
           }

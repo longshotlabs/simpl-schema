@@ -8,6 +8,7 @@ import SimpleSchemaGroup from './SimpleSchemaGroup.js'
 import {
   AutoValueContext,
   AutoValueFunctionDetails,
+  CleanerFunction,
   CleanOptions,
   DocValidatorFunction,
   PartialSchemaDefinitionWithShorthand,
@@ -151,11 +152,13 @@ class SimpleSchema {
     requiredByDefault: true
   }
 
+  private static readonly _cleaners: CleanerFunction[] = []
   private static readonly _docValidators: DocValidatorFunction[] = []
   private static readonly _validators: ValidatorFunction[] = []
   private _additionalPropertiesSchema: SimpleSchema | null = null
   private _autoValues: AutoValueFunctionDetails[] = []
   private _blackboxKeys = new Set<string>()
+  private _cleaners: CleanerFunction[] = []
   private _cleanOptions: CleanOptions = {}
   private readonly _constructorOptions: SimpleSchemaOptions = {}
   private _docValidators: DocValidatorFunction[] = []
@@ -820,6 +823,7 @@ class SimpleSchema {
   _copyWithSchema(schema: SchemaDefinition, options: SimpleSchemaOptions = {}): SimpleSchema {
     const cl = new SimpleSchema(schema, { ...this._constructorOptions, ...options })
     cl._cleanOptions = { ...this._cleanOptions }
+    cl._cleaners = [...this._cleaners]
     cl._validators = [...this._validators]
     cl._docValidators = [...this._docValidators]
     return cl
@@ -857,6 +861,8 @@ class SimpleSchema {
     let schemaObj: SchemaDefinition
     if (SimpleSchema.isSimpleSchema(schema)) {
       schemaObj = (schema as SimpleSchema)._schema
+      // `_cleaners` is missing if the schema is from an older version of this package
+      this._cleaners = this._cleaners.concat((schema as SimpleSchema)._cleaners ?? [])
       this._validators = this._validators.concat((schema as SimpleSchema)._validators)
       this._docValidators = this._docValidators.concat((schema as SimpleSchema)._docValidators)
       Object.assign(this._cleanOptions, (schema as SimpleSchema)._cleanOptions)
@@ -1058,6 +1064,15 @@ class SimpleSchema {
       this._validationContexts[name] = new ValidationContext(this, name)
     }
     return this._validationContexts[name]
+  }
+
+  /**
+   * Adds a function that can change any value when cleaning
+   * @param func Called for each value other than plain objects and arrays. Returns the new value,
+   *   or `undefined` to keep the current one.
+   */
+  addCleaner(func: CleanerFunction): void {
+    this._cleaners.push(func)
   }
 
   addValidator(func: ValidatorFunction): void {
@@ -1326,6 +1341,13 @@ class SimpleSchema {
   }
 
   static Any = '___Any___'
+
+  /**
+   * Adds a function that can change any value when cleaning with any schema
+   */
+  static addCleaner(func: CleanerFunction): void {
+    SimpleSchema._cleaners.push(func)
+  }
 
   static addValidator(func: ValidatorFunction): void {
     SimpleSchema._validators.push(func)

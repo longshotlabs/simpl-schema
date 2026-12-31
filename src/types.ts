@@ -103,12 +103,28 @@ export interface CleanOptions {
 export interface NodeContext {
   genericKey: string
   isArrayItem: boolean
+  key: string
   operator: string
   position: string
   remove: () => void
   updateValue: (newValue: any) => void
   value: any
 }
+
+export interface CleanerContext {
+  /**
+   * The definition of the field, or `null` if it isn't in the schema. Properties that are functions
+   * are not evaluated.
+   */
+  definition: SchemaKeyDefinitionWithOneType | null
+  genericKey: string
+  isModifier: boolean
+  key: string
+  operator: string | null
+  value: any
+}
+
+export type CleanerFunction = (this: CleanerContext, value: any) => unknown
 
 export type GetErrorMessageFn = (error: ValidationError, label: string | null) => string | undefined
 
