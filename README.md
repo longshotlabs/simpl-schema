@@ -49,6 +49,7 @@ There are also reasons not to choose this package. Because of all it does, this 
     - [Extending Schemas](#extending-schemas)
       - [Overriding When Extending](#overriding-when-extending)
     - [Subschemas](#subschemas)
+    - [Allowing Additional Properties](#allowing-additional-properties)
     - [Extracting Schemas](#extracting-schemas)
     - [Raw Definition](#raw-definition)
   - [Schema Keys](#schema-keys)
@@ -534,6 +535,40 @@ const schema = new SimpleSchema({
   }
 })
 ```
+
+### Allowing Additional Properties
+
+By default, cleaning removes keys that are not in the schema, and they are validation errors. Set the `additionalProperties` option to `true` to allow them:
+
+```js
+const schema = new SimpleSchema({ name: String }, { additionalProperties: true })
+
+schema.validate({ name: 'Alice', favoriteColor: 'red' }) // valid
+schema.validate({ name: 1, favoriteColor: 'red' }) // not valid because `name` must be a string
+```
+
+Additional properties are then the same as optional fields with the `SimpleSchema.Any` type. To clean and validate their values, set the option to a definition instead. This can be anything that you can use to define a field, including shorthand and subschemas.
+
+```js
+const schema = new SimpleSchema(
+  { name: String },
+  { additionalProperties: { type: String, min: 2 } }
+)
+```
+
+The option is only for the top-level keys of the schema that has it. Keys of nested objects must still be in the schema. To allow additional properties in a nested object, use a subschema:
+
+```js
+const schema = new SimpleSchema({
+  name: String,
+  settings: new SimpleSchema({ theme: String }, { additionalProperties: true })
+})
+```
+
+- Be careful when an object is from an untrusted source, such as a client. With `additionalProperties: true`, the object can have any keys, and all of them will still be there after cleaning.
+- `pick` and `omit` keep this option. If you omit a field, it becomes an additional property that is allowed but not validated according to its original definition. To prevent this, use `schema.omit('isAdmin').extend({}, { additionalProperties: false })`.
+- Names that start with `$` are not allowed because MongoDB uses them for operators. `__proto__` and `constructor` are not allowed, either.
+- The definition can't be required and can't have `autoValue` or `defaultValue`.
 
 ### Extracting Schemas
 

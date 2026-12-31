@@ -1,7 +1,11 @@
 import { MongoObject } from 'mongo-object'
 
 import { SimpleSchema } from '../SimpleSchema.js'
-import { forEachKeyAncestor } from '../utility/index.js'
+import {
+  ADDITIONAL_PROPERTY_KEY,
+  forEachKeyAncestor,
+  getAdditionalPropertyInfo
+} from '../utility/index.js'
 
 /**
  * This is not a SimpleSchema method because a subschema may be from a different version
@@ -13,6 +17,13 @@ import { forEachKeyAncestor } from '../utility/index.js'
  *   to the innermost. This is empty if the key is defined directly in the schema.
  */
 export default function getSubschemaKeys(schema: SimpleSchema, key: string): string[] {
+  const additionalProperty = getAdditionalPropertyInfo(schema, key)
+  if (additionalProperty !== null) {
+    return getSubschemaKeys(additionalProperty.schema, additionalProperty.innerKey).map(
+      (innerKey) => `${additionalProperty.name}${innerKey.slice(ADDITIONAL_PROPERTY_KEY.length)}`
+    )
+  }
+
   // @ts-expect-error It's fine to access private property from here
   if (!key.includes('.') || schema._hasSubSchemas === false) return []
 
