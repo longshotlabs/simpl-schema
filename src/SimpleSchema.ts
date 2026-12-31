@@ -53,8 +53,10 @@ const oneOfProps = [
   'exclusiveMin',
   'max',
   'maxCount',
+  'maxLength',
   'min',
   'minCount',
+  'minLength',
   'regEx',
   'skipRegExCheckForEmptyStrings',
   'trim',
@@ -68,8 +70,10 @@ const propsThatCanBeFunction = [
   'label',
   'max',
   'maxCount',
+  'maxLength',
   'min',
   'minCount',
+  'minLength',
   'optional',
   'regEx',
   'skipRegExCheckForEmptyStrings'
@@ -1268,7 +1272,9 @@ class SimpleSchema {
    * @param options Additional allowed options
    */
   static extendOptions(options: string[]): void {
-    schemaDefinitionOptions.push(...options)
+    // Properties that belong to each type, such as `maxLength`, are already supported. Adding them
+    // here would make `get` look for them in the wrong place.
+    schemaDefinitionOptions.push(...options.filter((option) => !oneOfProps.includes(option)))
   }
 
   static defineValidationErrorTransform(
@@ -1469,7 +1475,9 @@ function checkAndScrubDefinition(
 
   // Make sure the `type`s are OK
   let couldBeArray = false
-  definition.type.definitions.forEach(({ blackbox, regEx, type }) => {
+  definition.type.definitions.forEach((typeDefinition) => {
+    const { blackbox, regEx, type } = typeDefinition
+
     // A value of any other type would never be checked
     if (
       regEx != null &&
@@ -1496,6 +1504,8 @@ function checkAndScrubDefinition(
         `Invalid definition for ${fieldName} field: "type" may not be an object. Change it to Object`
       )
     }
+
+    checkLengthProps(fieldName, typeDefinition)
 
     if (type === Array && blackbox !== true) couldBeArray = true
 
@@ -1619,6 +1629,27 @@ function createAdditionalPropertiesSchema(options: SimpleSchemaOptions): SimpleS
   }
 
   return schema
+}
+
+function checkLengthProps(fieldName: string, definition: SchemaKeyDefinitionWithOneType): void {
+  for (const [lengthProp, prop] of [
+    ['maxLength', 'max'],
+    ['minLength', 'min']
+  ] as const) {
+    if (definition[lengthProp] == null) continue
+
+    if (definition.type !== String) {
+      throw new Error(
+        `Invalid definition for ${fieldName} field: "${lengthProp}" is supported only when "type" is String`
+      )
+    }
+
+    if (definition[prop] != null) {
+      throw new Error(
+        `Invalid definition for ${fieldName} field: "${prop}" and "${lengthProp}" cannot both be set`
+      )
+    }
+  }
 }
 
 function warnAboutUnsupportedOptions(options: SimpleSchemaOptions): void {

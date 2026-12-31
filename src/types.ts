@@ -138,9 +138,15 @@ export interface TypeDefinitionProps {
   exclusiveMax?: boolean
   exclusiveMin?: boolean
   maxCount?: number
+  /** For a string, use `maxLength` instead */
   max?: number | Date | (() => number | Date)
+  /** The maximum number of characters in a string */
+  maxLength?: number | (() => number)
   minCount?: number
+  /** For a string, use `minLength` instead */
   min?: number | Date | (() => number | Date)
+  /** The minimum number of characters in a string */
+  minLength?: number | (() => number)
   regEx?: RegExp | RegExp[]
   skipRegExCheckForEmptyStrings?: boolean
   trim?: boolean

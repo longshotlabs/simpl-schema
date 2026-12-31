@@ -73,7 +73,7 @@ function fieldDefToJsonSchema(ss: SimpleSchema, key: string): JSONSchema7 | null
     let itemSchema: JSONSchema7 | null = null
 
     switch (fieldTypeDef.type) {
-      case String:
+      case String: {
         itemSchema = { type: 'string' }
         if (
           fieldTypeDef.allowedValues !== undefined &&
@@ -81,16 +81,19 @@ function fieldDefToJsonSchema(ss: SimpleSchema, key: string): JSONSchema7 | null
         ) {
           itemSchema.enum = [...fieldTypeDef.allowedValues]
         }
-        if (fieldTypeDef.max !== undefined && typeof fieldTypeDef.max !== 'function') {
-          itemSchema.maxLength = fieldTypeDef.max as number
+        const maxLength = fieldTypeDef.maxLength ?? fieldTypeDef.max
+        if (maxLength !== undefined && typeof maxLength !== 'function') {
+          itemSchema.maxLength = maxLength as number
         }
-        if (fieldTypeDef.min !== undefined && typeof fieldTypeDef.min !== 'function') {
-          itemSchema.minLength = fieldTypeDef.min as number
+        const minLength = fieldTypeDef.minLength ?? fieldTypeDef.min
+        if (minLength !== undefined && typeof minLength !== 'function') {
+          itemSchema.minLength = minLength as number
         }
         if (fieldTypeDef.regEx instanceof RegExp && !/[ims]/.test(fieldTypeDef.regEx.flags)) {
           itemSchema.pattern = fieldTypeDef.regEx.source
         }
         break
+      }
 
       case Number:
       case SimpleSchema.Integer:
