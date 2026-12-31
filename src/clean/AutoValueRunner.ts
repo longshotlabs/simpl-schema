@@ -1,4 +1,4 @@
-import { MongoObject } from 'mongo-object'
+import { escapePositionPiece, MongoObject } from 'mongo-object'
 
 import { AutoValueContext, AutoValueFunction, FieldInfo } from '../types.js'
 import { clone, createParentSchemaContext, getParentOfKey } from '../utility/index.js'
@@ -151,7 +151,10 @@ export default class AutoValueRunner {
       if (op != null) {
         // Update/change value
         mongoObject.removeValueForPosition(position)
-        mongoObject.setValueForPosition(`${op}[${affectedKey}]`, clone(newValue))
+        mongoObject.setValueForPosition(
+          `${op}[${escapePositionPiece(affectedKey)}]`,
+          clone(newValue)
+        )
         return
       }
     }
