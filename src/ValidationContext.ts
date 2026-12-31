@@ -64,6 +64,21 @@ export default class ValidationContext {
   }
 
   /**
+   * @param key The key of an array, which may be specific or generic
+   * @returns True if any item of the array, or any key within an item, is currently invalid. An
+   *   error for the array itself, such as when it has too many items, does not count.
+   */
+  anyArrayItemIsInvalid(key: string): boolean {
+    const prefix = `${key}.`
+    const isWithinItem = (name: string | null): boolean =>
+      name?.startsWith(prefix) === true && /^(\d+|\$)(\.|$)/.test(name.slice(prefix.length))
+
+    return this._validationErrors.some(
+      ({ name }) => isWithinItem(name) || isWithinItem(MongoObject.makeKeyGeneric(name))
+    )
+  }
+
+  /**
    * @param key The key get the first error message for
    * @param genericKey The generic version of this key, if already known
    * @returns The message for the first error for this key, or an empty string

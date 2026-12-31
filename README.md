@@ -1344,6 +1344,8 @@ A `getErrorMessage` function in schema options will be tried before a global `ge
 `myContext.keyIsInvalid(key)` returns true if the specified key is currently
 invalid, or false if it is valid.
 
+`myContext.anyArrayItemIsInvalid(key)` returns true if any item in the array with the specified key is currently invalid. For example, `myContext.anyArrayItemIsInvalid('friends')` is true if there is an error for `friends.0` or `friends.2.name`. It does not check for errors of the array itself, so also call `myContext.keyIsInvalid('friends')` if you need those.
+
 `myContext.keyErrorMessage(key)` returns the error message for the specified
 key if it is invalid. If it is valid, this method returns an empty string.
 
