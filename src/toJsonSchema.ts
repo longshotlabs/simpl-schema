@@ -141,18 +141,17 @@ function fieldDefToJsonSchema(ss: SimpleSchema, key: string): JSONSchema7 | null
         break
     }
 
-    if (itemSchema != null && fieldTypeDef.defaultValue !== undefined) {
-      itemSchema.default = fieldTypeDef.defaultValue
-    }
-
     if (itemSchema != null) itemSchemas.push(itemSchema)
   }
 
-  if (itemSchemas.length > 1) {
-    return { anyOf: itemSchemas }
+  const schema: JSONSchema7 | null =
+    itemSchemas.length > 1 ? { anyOf: itemSchemas } : (itemSchemas[0] ?? null)
+
+  if (schema != null && fieldDef.defaultValue !== undefined) {
+    schema.default = fieldDef.defaultValue
   }
 
-  return itemSchemas[0] ?? null
+  return schema
 }
 
 /**
