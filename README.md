@@ -539,6 +539,28 @@ const schema = new SimpleSchema({
 })
 ```
 
+### Recursive Schemas
+
+A schema can be within itself. Create it first, and then use `extend` to add the fields that refer to it:
+
+```js
+const comment = new SimpleSchema({ text: String })
+
+comment.extend({
+  replies: { type: Array, optional: true },
+  'replies.$': comment
+})
+```
+
+Two or more schemas can also be within each other.
+
+- A field that has its own schema as the type must be optional unless it's an array item. Otherwise no object could be valid, so `extend` throws an error.
+- A field like this can't have a `defaultValue`. Other default values and `autoValue` functions run at every level that is in the object. They don't run for levels that an `autoValue` function adds.
+- An object can be up to 100 levels deep. If there are more, `clean` throws an error and validation adds a `maxDepth` error, which can't be ignored. Use the `maxDepth` option to change the limit: `new SimpleSchema({ text: String }, { maxDepth: 10 })`. Be careful with a higher limit when objects are from an untrusted source, such as a client, because cleaning is slower when there are more levels.
+- In a copy from `clone`, `pick`, `pickInNewOrder`, or `omit`, the schema refers to the copy. For example, `comment.omit('text')` removes `text` at every level. If schemas are within each other, the other schemas still refer to the original.
+- `mergedSchema()`, `autoValueFunctions()`, and `blackboxKeys()` can't list the keys of every level, so they stop at a recursive schema.
+- `toJsonSchema` uses `$ref` for recursive schemas.
+
 ### Allowing Additional Properties
 
 By default, cleaning removes keys that are not in the schema, and they are validation errors. Set the `additionalProperties` option to `true` to allow them:

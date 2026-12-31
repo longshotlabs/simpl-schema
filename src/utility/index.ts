@@ -23,15 +23,29 @@ export function dateToDateString(date: Date): string {
 /**
  * Run loopFunc for each ancestor key in a dot-delimited key. For example,
  * if key is "a.b.c", loopFunc will be called first with ('a.b', 'c') and then with ('a', 'b.c')
+ *
+ * @param key
+ * @param loopFunc
+ * @param [maxPieces] Skip ancestors that have more than this many pieces
  */
 export function forEachKeyAncestor(
   key: string,
-  loopFunc: (ancestor: string, remainder: string) => void
+  loopFunc: (ancestor: string, remainder: string) => void,
+  maxPieces = Infinity
 ): void {
   let lastDot
 
   // Iterate the dot-syntax hierarchy
   let ancestor = key
+  if (maxPieces !== Infinity) {
+    // Keep one extra piece because the loop removes one first
+    let end = -1
+    for (let count = 0; count <= maxPieces; count++) {
+      end = key.indexOf('.', end + 1)
+      if (end === -1) break
+    }
+    if (end !== -1) ancestor = key.slice(0, end)
+  }
   do {
     lastDot = ancestor.lastIndexOf('.')
     if (lastDot !== -1) {
@@ -145,6 +159,17 @@ export { clone } from './clone.js'
 export { humanize } from './humanize.js'
 export { createMongoObject } from './createMongoObject.js'
 export { createParentSchemaContext } from './parentSchemaContext.js'
+export {
+  addKeyToAutoValue,
+  checkRecursion,
+  findRecursivePlaces,
+  getAllSubschemas,
+  getRecursiveAutoValues,
+  getSubschemas,
+  isInCycle,
+  isRecursive,
+  resetRecursionInfo
+} from './recursion.js'
 export { isPrototypePollutionKey, removePrototypePollutionKeys } from './unsafeKeys.js'
 export {
   ADDITIONAL_PROPERTY_KEY,

@@ -29,13 +29,20 @@ import {
 } from './types.js'
 import {
   ADDITIONAL_PROPERTY_KEY,
+  addKeyToAutoValue,
+  checkRecursion,
   createMongoObject,
   forEachKeyAncestor,
+  getAllSubschemas,
+  getSubschemas,
   getAdditionalPropertyInfo,
   humanize,
   isEmptyObject,
+  isInCycle,
+  isRecursive,
   looksLikeModifier,
-  removePrototypePollutionKeys
+  removePrototypePollutionKeys,
+  resetRecursionInfo
 } from './utility/index.js'
 import ValidationContext from './ValidationContext.js'
 
@@ -87,6 +94,9 @@ const propsThatCanBeFunctionSet = new Set(propsThatCanBeFunction)
 
 let globalSchemaExtendVersion = 0
 
+/** The remaining key lengths that were already checked in each schema */
+type VisitedKeys = Map<SimpleSchema, Set<number>>
+
 function makeKeyGenericFast(key: string): string | null {
   if (typeof key !== 'string') return null
   if (key.indexOf('.') === -1) return key
@@ -103,6 +113,7 @@ class SimpleSchema {
    */
   public static supportedConstructorOptions = new Set([
     'additionalProperties',
+    'maxDepth',
     'clean',
     'extendedCustomContext',
     'getErrorMessage',
@@ -165,6 +176,7 @@ class SimpleSchema {
   private _firstLevelSchemaKeys: string[] = []
   private _hasForeignSubSchemas = false
   private _hasSubSchemas = false
+  private _maxKeyPieces = 1
   private _objectKeysCache: Map<string, string[]> | null = null
   private _objectKeysCacheVersion = -1
   private _rawDefinition: SchemaDefinitionWithShorthand | null = null
@@ -233,16 +245,78 @@ class SimpleSchema {
     const genericKey = makeKeyGenericFast(key)
     if (genericKey == null || genericKey.indexOf('.') === -1) return
 
-    forEachKeyAncestor(genericKey, (ancestor) => {
-      if (!Object.prototype.hasOwnProperty.call(this._schema, ancestor)) return
-      const def = this._schema[ancestor]
-      if (def == null) return
-      def.type.definitions.forEach((typeDef) => {
-        if (SimpleSchema.isSimpleSchema(typeDef.type)) {
-          func(typeDef.type as SimpleSchema, ancestor, genericKey.slice(ancestor.length + 1))
-        }
-      })
+    this._forEachOwnAncestor(genericKey, (ancestor, remainder) => {
+      for (const { type } of this._schema[ancestor].type.definitions) {
+        if (SimpleSchema.isSimpleSchema(type)) func(type as SimpleSchema, ancestor, remainder)
+      }
     })
+  }
+
+  /**
+   * Runs a function for each ancestor of a generic key that is defined directly in this schema,
+   * from the longest to the shortest
+   */
+  private _forEachOwnAncestor(
+    genericKey: string,
+    func: (ancestor: string, remainder: string) => void
+  ): void {
+    forEachKeyAncestor(
+      genericKey,
+      (ancestor, remainder) => {
+        if (Object.prototype.hasOwnProperty.call(this._schema, ancestor)) func(ancestor, remainder)
+      },
+      this._maxKeyPieces
+    )
+  }
+
+  /**
+   * Looks for something in this schema and then in the subschemas that a generic key is within.
+   * Checks each part of the key only once for each schema. Without that, the time could double at
+   * every level when recursive schemas are combined with `oneOf`.
+   *
+   * @param genericKey The key in this schema
+   * @param check Called with each schema and the key in that schema. Return `undefined` to keep
+   *   looking.
+   * @returns The first result, or `undefined` if there isn't one
+   */
+  private _searchSchemas<T>(
+    genericKey: string,
+    check: (schema: SimpleSchema, key: string) => T | undefined,
+    visitedKeys?: VisitedKeys
+  ): T | undefined {
+    const additionalProperty = getAdditionalPropertyInfo(this, genericKey)
+    if (additionalProperty !== null) {
+      return additionalProperty.schema._searchSchemas(
+        additionalProperty.innerKey,
+        check,
+        visitedKeys
+      )
+    }
+
+    let result = check(this, genericKey)
+    if (result !== undefined || !this._hasSubSchemas) return result
+
+    const visited: VisitedKeys = visitedKeys ?? new Map()
+    this._forEachOwnAncestor(genericKey, (ancestor, remainder) => {
+      if (result !== undefined || remainder.length === 0) return
+      for (const { type } of this._schema[ancestor].type.definitions) {
+        if (!SimpleSchema.isSimpleSchema(type)) continue
+        const subschema = type as SimpleSchema
+
+        const visitedLengths = visited.get(subschema)
+        if (visitedLengths === undefined) visited.set(subschema, new Set([remainder.length]))
+        else if (visitedLengths.has(remainder.length)) continue
+        else visitedLengths.add(remainder.length)
+
+        // A subschema from another copy of this package may not have this method
+        result =
+          typeof subschema._searchSchemas === 'function'
+            ? subschema._searchSchemas(remainder, check, visited)
+            : check(subschema, remainder)
+        if (result !== undefined) return
+      }
+    })
+    return result
   }
 
   /**
@@ -324,11 +398,13 @@ class SimpleSchema {
           : undefined
 
     // If not defined in this schema, see if it's defined in a subschema
-    if (keySchema == null && this._hasSubSchemas) {
-      let found = false
-      this.forEachAncestorSimpleSchema(key, (simpleSchema, ancestor, subSchemaKey) => {
-        if (!found) keySchema = simpleSchema.schema(subSchemaKey)
-        if (keySchema != null) found = true
+    if (keySchema == null && genericKey != null && this._hasSubSchemas) {
+      keySchema = this._searchSchemas(genericKey, (schema, innerKey) => {
+        if (Object.prototype.hasOwnProperty.call(schema._schema, innerKey)) {
+          return schema._schema[innerKey]
+        }
+        if (schema instanceof SimpleSchema) return
+        return (schema as SimpleSchema).schema(innerKey) ?? undefined
       })
     }
 
@@ -386,7 +462,16 @@ class SimpleSchema {
    * use the `keepRawDefinition` constructor option and the `rawDefinition` property.
    */
   mergedSchema(): SchemaDefinition {
+    return this._mergedSchema([])
+  }
+
+  /**
+   * @param ancestors The schemas that this one is within. We can't include all keys of a recursive
+   *   schema, so we stop where one of these is found again.
+   */
+  private _mergedSchema(ancestors: SimpleSchema[]): SchemaDefinition {
     const mergedSchema: SchemaDefinition = {}
+    const childAncestors = [...ancestors, this]
 
     this._schemaKeys.forEach((key) => {
       const keySchema = this._schema[key]
@@ -394,7 +479,13 @@ class SimpleSchema {
 
       keySchema.type.definitions.forEach((typeDef) => {
         if (!SimpleSchema.isSimpleSchema(typeDef.type)) return
-        const childSchema = (typeDef.type as SimpleSchema).mergedSchema()
+        const subschema = typeDef.type as SimpleSchema
+        if (childAncestors.includes(subschema)) return
+        // A subschema from another copy of this package may not have the private method
+        const childSchema =
+          typeof subschema._mergedSchema === 'function'
+            ? subschema._mergedSchema(childAncestors)
+            : subschema.mergedSchema()
         Object.keys(childSchema).forEach((subKey) => {
           mergedSchema[`${key}.${subKey}`] = childSchema[subKey]
         })
@@ -594,46 +685,39 @@ class SimpleSchema {
     return objectSchema
   }
 
-  // Returns an array of all the autovalue functions, including those in subschemas all the
-  // way down the schema tree
+  /**
+   * @returns All of the `autoValue` functions, including those in subschemas. Does not include those
+   *   within a recursive subschema because there is no limit to how many levels it has.
+   */
   autoValueFunctions(): AutoValueFunctionDetails[] {
     const result: AutoValueFunctionDetails[] = [...this._autoValues]
 
     this._schemaKeys.forEach((key) => {
-      this._schema[key].type.definitions.forEach((typeDef) => {
-        if (!SimpleSchema.isSimpleSchema(typeDef.type)) return
-        result.push(
-          ...(typeDef.type as SimpleSchema)
-            .autoValueFunctions()
-            .map(({ func, fieldName, closestSubschemaFieldName, subschemaFieldNames = [] }) => {
-              return {
-                func,
-                fieldName: `${key}.${fieldName}`,
-                closestSubschemaFieldName:
-                  closestSubschemaFieldName.length > 0
-                    ? `${key}.${closestSubschemaFieldName}`
-                    : key,
-                subschemaFieldNames: [key, ...subschemaFieldNames.map((name) => `${key}.${name}`)]
-              }
-            })
-        )
-      })
+      for (const subschema of getSubschemas(this._schema[key])) {
+        if (isInCycle(subschema)) continue
+        for (const details of subschema.autoValueFunctions()) {
+          result.push(addKeyToAutoValue(details, key, [key]))
+        }
+      }
     })
 
     return result
   }
 
-  // Returns an array of all the blackbox keys, including those in subschemas
+  /**
+   * @returns All of the blackbox keys, including those in subschemas. Does not include those within
+   *   a recursive subschema because there is no limit to how many levels it has.
+   */
   blackboxKeys(): string[] {
     const blackboxKeys = new Set(this._blackboxKeys)
 
     this._schemaKeys.forEach((key) => {
-      this._schema[key].type.definitions.forEach((typeDef) => {
-        if (!SimpleSchema.isSimpleSchema(typeDef.type)) return
-        ;(typeDef.type as SimpleSchema).blackboxKeys().forEach((blackboxKey) => {
+      for (const subschema of getSubschemas(this._schema[key])) {
+        if (isInCycle(subschema)) continue
+        subschema.blackboxKeys().forEach((blackboxKey) => {
           blackboxKeys.add(`${key}.${blackboxKey}`)
         })
-      })
+      }
     })
 
     return Array.from(blackboxKeys)
@@ -657,22 +741,18 @@ class SimpleSchema {
     const genericKey = makeKeyGenericFast(key)
     if (genericKey == null) return false
 
-    let isInBlackBox = false
-    forEachKeyAncestor(genericKey, (ancestor, remainder) => {
-      if (isInBlackBox) return
-      if (this._blackboxKeys.has(ancestor)) {
-        isInBlackBox = true
-      } else if (this._hasSubSchemas) {
-        const testKeySchema = this.schema(ancestor)
-        if (testKeySchema != null) {
-          testKeySchema.type.definitions.forEach((typeDef) => {
-            if (!SimpleSchema.isSimpleSchema(typeDef.type)) return
-            if ((typeDef.type as SimpleSchema).keyIsInBlackBox(remainder)) isInBlackBox = true
-          })
-        }
+    const isInBlackBox = this._searchSchemas(genericKey, (schema, innerKey) => {
+      if (!(schema instanceof SimpleSchema)) {
+        return (schema as SimpleSchema).keyIsInBlackBox(innerKey) ? true : undefined
       }
+      if (schema._blackboxKeys.size === 0) return
+      let isWithinOwnKey: true | undefined
+      schema._forEachOwnAncestor(innerKey, (ancestor) => {
+        if (schema._blackboxKeys.has(ancestor)) isWithinOwnKey = true
+      })
+      return isWithinOwnKey
     })
-    return isInBlackBox
+    return isInBlackBox === true
   }
 
   /**
@@ -711,32 +791,23 @@ class SimpleSchema {
     if (key.indexOf('.') === -1) return false
     if (this._blackboxKeys.size === 0 && !this._hasSubSchemas) return false
 
-    let allowed = false
-    forEachKeyAncestor(key, (ancestor, remainder) => {
-      if (allowed || remainder.length === 0) return
+    const isAllowed = this._searchSchemas(key, (schema, innerKey) => {
+      if (Object.prototype.hasOwnProperty.call(schema._schema, innerKey)) return true
+      if (!(schema instanceof SimpleSchema)) {
+        return (schema as SimpleSchema).allowsKey(innerKey) ? true : undefined
+      }
+      if (schema._blackboxKeys.size === 0) return
 
-      // Black box handling
-      if (this._blackboxKeys.has(ancestor)) {
+      let isInBlackBox: true | undefined
+      schema._forEachOwnAncestor(innerKey, (ancestor, remainder) => {
+        if (remainder.length === 0 || !schema._blackboxKeys.has(ancestor)) return
         // If the test key is the black box key + ".$", then the test
         // key is NOT allowed unless the black box key can be an array.
-        if (remainder[0] !== '$' || isBlackboxArray(this._schema[ancestor])) allowed = true
-        return
-      }
-
-      // Subschemas
-      if (this._hasSubSchemas && Object.prototype.hasOwnProperty.call(this._schema, ancestor)) {
-        const ancestorSchema = this._schema[ancestor]
-        for (const typeDef of ancestorSchema.type.definitions) {
-          if (!SimpleSchema.isSimpleSchema(typeDef.type)) continue
-          if ((typeDef.type as SimpleSchema).allowsKey(remainder)) {
-            allowed = true
-            return
-          }
-        }
-      }
+        if (remainder[0] !== '$' || isBlackboxArray(schema._schema[ancestor])) isInBlackBox = true
+      })
+      return isInBlackBox
     })
-
-    return allowed
+    return isAllowed === true
   }
 
   private _getObjectKeysMap(): Map<string, string[]> {
@@ -808,8 +879,37 @@ class SimpleSchema {
       return additionalProperty.schema.objectKeys(additionalProperty.innerKey)
     }
 
+    if (isRecursive(this)) return this._findObjectKeys(keyPrefix)
+
     const keys = this._getObjectKeysMap().get(keyPrefix)
     return keys !== undefined ? [...keys] : []
+  }
+
+  /**
+   * Does the same as `objectKeys` without needing a list of all possible keys
+   */
+  private _findObjectKeys(keyPrefix: string): string[] {
+    const keys = new Set<string>()
+    const addChildKeys = (schema: SimpleSchema, innerKey: string): void => {
+      for (const key of Object.keys(schema._schema)) {
+        if (!key.startsWith(`${innerKey}.`)) continue
+        const childKey = key.slice(innerKey.length + 1)
+        if (childKey !== '$' && !childKey.includes('.')) keys.add(childKey)
+      }
+    }
+
+    this._searchSchemas(keyPrefix, (schema, innerKey): undefined => {
+      if (!(schema instanceof SimpleSchema)) {
+        for (const key of (schema as SimpleSchema).objectKeys(innerKey)) keys.add(key)
+        return
+      }
+      if (!Object.prototype.hasOwnProperty.call(schema._schema, innerKey)) return
+      addChildKeys(schema, innerKey)
+      for (const subschema of getSubschemas(schema._schema[innerKey])) {
+        for (const key of subschema.objectKeys()) keys.add(key)
+      }
+    })
+    return [...keys]
   }
 
   /**
@@ -830,13 +930,38 @@ class SimpleSchema {
   }
 
   /**
+   * Does the same as `_copyWithSchema`, and if this schema is within itself, then the new one is
+   * within itself instead
+   */
+  private _copyWithOwnReferences(schema: SchemaDefinition): SimpleSchema {
+    const cl = this._copyWithSchema(schema)
+    if (!isInCycle(this)) return cl
+
+    replaceSubschema(cl._schema, this, cl)
+
+    // There is a copy of this for each schema, so it's fine to change it
+    if (cl._additionalPropertiesSchema !== null) {
+      cl._constructorOptions.additionalProperties = replaceInDefinition(
+        cl._constructorOptions.additionalProperties,
+        this,
+        cl
+      )
+      replaceSubschema(cl._additionalPropertiesSchema._schema, this, cl)
+    }
+
+    globalSchemaExtendVersion += 1
+    resetRecursionInfo()
+    return cl
+  }
+
+  /**
    * Clones this schema into a new instance with the same schema keys, validators,
    * and options.
    *
    * @returns The new SimpleSchema instance (chainable)
    */
   clone(): SimpleSchema {
-    return this._copyWithSchema(this._schema)
+    return this._copyWithOwnReferences(this._schema)
   }
 
   /**
@@ -927,6 +1052,7 @@ class SimpleSchema {
     this._objectKeysCache = null
     this._objectKeysCacheVersion = -1
     globalSchemaExtendVersion += 1
+    this._maxKeyPieces = Math.max(1, ...this._schemaKeys.map((key) => key.split('.').length))
 
     // Update all of the information cached on the instance
     this._schemaKeys.forEach((fieldName) => {
@@ -974,6 +1100,8 @@ class SimpleSchema {
     })
 
     this._additionalPropertiesSchema = createAdditionalPropertiesSchema(this._constructorOptions)
+    resetRecursionInfo()
+    checkRecursion(this)
 
     if (this._rawDefinition != null) {
       this._rawDefinition = mergeRawDefinitions(
@@ -1386,6 +1514,7 @@ class SimpleSchema {
     BAD_DATE: 'badDate',
     MIN_COUNT: 'minCount',
     MAX_COUNT: 'maxCount',
+    MAX_DEPTH: 'maxDepth',
     MUST_BE_INTEGER: 'noDecimal',
     VALUE_NOT_ALLOWED: 'notAllowed',
     EXPECTED_TYPE: 'expectedType',
@@ -1699,7 +1828,11 @@ function createAdditionalPropertiesSchema(options: SimpleSchemaOptions): SimpleS
   })
 
   // We look for automatic values by key, and the names of additional properties are not known
-  if (schema.autoValueFunctions().length > 0) {
+  const hasAutoValue = [schema, ...getAllSubschemas(schema)].some(
+    // @ts-expect-error It's fine to access private property from here
+    ({ _autoValues }) => _autoValues.length > 0
+  )
+  if (hasAutoValue) {
     throw new Error(
       'The "additionalProperties" option cannot have a definition with "autoValue" or "defaultValue", including within a subschema'
     )
@@ -1775,6 +1908,57 @@ function mergeRawDefinitions(
   return merged
 }
 
+function replaceInGroup(
+  group: SimpleSchemaGroup,
+  subschema: SimpleSchema,
+  newSubschema: SimpleSchema
+): SimpleSchemaGroup {
+  return new SimpleSchemaGroup(
+    ...group.definitions.map((definition) =>
+      definition.type === subschema ? { ...definition, type: newSubschema } : definition
+    )
+  )
+}
+
+/**
+ * Changes all definitions that have one subschema as the type to have another one
+ */
+function replaceSubschema(
+  schema: ResolvedSchemaDefinition,
+  subschema: SimpleSchema,
+  newSubschema: SimpleSchema
+): void {
+  for (const [key, definition] of Object.entries(schema)) {
+    if (!getSubschemas(definition).includes(subschema)) continue
+    // The current definition and group may be shared with the original schema
+    schema[key] = { ...definition, type: replaceInGroup(definition.type, subschema, newSubschema) }
+  }
+}
+
+/**
+ * Does the same as `replaceSubschema` for a definition that may be in any shorthand format
+ */
+function replaceInDefinition(
+  definition: any,
+  subschema: SimpleSchema,
+  newSubschema: SimpleSchema
+): any {
+  if (definition === subschema) return newSubschema
+  if (definition instanceof SimpleSchemaGroup) {
+    return replaceInGroup(definition, subschema, newSubschema)
+  }
+  if (Array.isArray(definition)) {
+    return definition.map((item) => replaceInDefinition(item, subschema, newSubschema))
+  }
+  if (MongoObject.isBasicObject(definition)) {
+    return {
+      ...definition,
+      type: replaceInDefinition(definition.type, subschema, newSubschema)
+    }
+  }
+  return definition
+}
+
 type PickOrOmit = 'pick' | 'pickInNewOrder' | 'omit'
 
 function getPickOrOmit(type: PickOrOmit) {
@@ -1833,7 +2017,8 @@ function getPickOrOmit(type: PickOrOmit) {
       if (definition !== undefined) newSchema[key] = definition
     }
 
-    return this._copyWithSchema(newSchema)
+    // @ts-expect-error It's fine to access private method from here
+    return this._copyWithOwnReferences(newSchema)
   }
 }
 

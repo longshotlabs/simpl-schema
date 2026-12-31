@@ -15,6 +15,8 @@ import {
   createMongoObject,
   createParentSchemaContext,
   getParentOfKey,
+  isInCycle,
+  isRecursive,
   isObjectWeShouldTraverse
 } from '../utility/index.js'
 import allowedValuesValidator from './allowedValuesValidator.js'
@@ -31,6 +33,13 @@ interface ValidateFieldProps {
   obj: any
   op?: string | null
   parentSchema?: ParentSchemaContext | null
+  /** The key of the object in the entire object being validated */
+  path?: string
+  /**
+   * Errors for each object that was validated with a recursive schema, by path. Without this, the
+   * time could double at every level when recursive schemas are combined with `oneOf`.
+   */
+  recursiveResults?: Map<SimpleSchema, Map<string, ValidationError[]>>
   schema: SimpleSchema
   val: any
   validationContext: ValidationContext
@@ -101,6 +110,8 @@ export default function validateField(props: ValidateFieldProps): ValidationErro
     obj,
     op = null,
     parentSchema = null,
+    path = '',
+    recursiveResults = new Map(),
     schema,
     validationContext
   } = props
@@ -262,23 +273,39 @@ export default function validateField(props: ValidateFieldProps): ValidationErro
             op !== '$bit' &&
             SimpleSchema.isSimpleSchema(nonAnyTypeDefinition.type)
           ) {
-            const itemErrors = validateField({
-              extendedCustomContext,
-              keysToValidate,
-              obj: val,
-              op,
-              parentSchema: createParentSchemaContext(
-                getFieldInfo,
-                [...subschemaKeys, affectedKey],
-                parentSchema
-              ),
-              schema: nonAnyTypeDefinition.type as SimpleSchema,
-              val,
-              validationContext
-            })
+            const subschema = nonAnyTypeDefinition.type as SimpleSchema
+            const itemPath = `${path}${affectedKey}.`
+            const results = isInCycle(subschema)
+              ? (recursiveResults.get(subschema) ?? new Map<string, ValidationError[]>())
+              : null
+            const itemErrors =
+              results?.get(itemPath) ??
+              validateField({
+                extendedCustomContext,
+                keysToValidate,
+                obj: val,
+                op,
+                parentSchema: createParentSchemaContext(
+                  getFieldInfo,
+                  [...subschemaKeys, affectedKey],
+                  parentSchema
+                ),
+                path: itemPath,
+                recursiveResults,
+                schema: subschema,
+                val,
+                validationContext
+              })
+            if (results !== null) {
+              results.set(itemPath, itemErrors)
+              recursiveResults.set(subschema, results)
+            }
             if (itemErrors.length > 0) {
               fieldValidationErrorsForThisType.push(
-                ...itemErrors.map((error) => ({ ...error, name: `${affectedKey}.${error.name}` }))
+                ...itemErrors.map((error: ValidationError) => ({
+                  ...error,
+                  name: `${affectedKey}.${error.name}`
+                }))
               )
             }
           }
@@ -330,6 +357,16 @@ export default function validateField(props: ValidateFieldProps): ValidationErro
       }
     }
 
+    // The objects within a recursive subschema were already validated above. If there is no value,
+    // then we can't look for required keys within it because there is no limit to them.
+    const hasRecursiveType = def?.type.some(
+      (typeDef) =>
+        typeDef !== SimpleSchema.Any &&
+        SimpleSchema.isSimpleSchema((typeDef as SchemaKeyDefinitionWithOneType).type) &&
+        isInCycle((typeDef as SchemaKeyDefinitionWithOneType).type as SimpleSchema)
+    )
+    if (hasRecursiveType === true) return fieldValidationErrors
+
     // The keys of a $bit value are operations rather than fields
     if (op === '$bit') return fieldValidationErrors
 
@@ -358,6 +395,21 @@ export default function validateField(props: ValidateFieldProps): ValidationErro
   // If affectedKeyGeneric is undefined due to this being the first run of this
   // function, objectKeys will return the top-level keys.
   const childKeys = schema.objectKeys(affectedKeyGeneric ?? undefined)
+
+  // If this key was skipped because of `keysToValidate`, there may be keys within it to validate. We
+  // can't look for them all because there is no limit to the keys of a recursive schema.
+  if (
+    isNullOrUndefined &&
+    def == null &&
+    affectedKey !== undefined &&
+    affectedKeyGeneric !== undefined &&
+    isRecursive(schema) &&
+    keysToValidate?.some(
+      (key) => key.startsWith(`${affectedKey}.`) || key.startsWith(`${affectedKeyGeneric}.`)
+    ) !== true
+  ) {
+    return fieldValidationErrors
+  }
 
   // Temporarily convert missing objects to empty objects
   // so that the looping code will be called and required

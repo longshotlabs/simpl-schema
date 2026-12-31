@@ -2,16 +2,52 @@ import type { JSONSchema7 } from 'json-schema'
 
 import { SimpleSchema } from './SimpleSchema.js'
 import { SchemaKeyDefinitionWithOneType } from './types.js'
-import { ADDITIONAL_PROPERTY_KEY, getAdditionalPropertiesSchema } from './utility/index.js'
+import {
+  ADDITIONAL_PROPERTY_KEY,
+  getAdditionalPropertiesSchema,
+  isInCycle
+} from './utility/index.js'
 
 const jsonSchemaVersion = 'https://json-schema.org/draft/2020-12/schema'
+
+/**
+ * Schemas that are within themselves are in `$defs`, and there is a reference to them everywhere
+ * they are used.
+ */
+interface References {
+  definitions: Record<string, JSONSchema7>
+  /** The reference for each schema, separately for blackbox fields because those are different */
+  names: Map<SimpleSchema, { blackbox?: string; normal?: string }>
+}
+
+function toReference(
+  simpleSchema: SimpleSchema,
+  blackbox: boolean,
+  references: References
+): JSONSchema7 {
+  const names = references.names.get(simpleSchema) ?? {}
+  references.names.set(simpleSchema, names)
+
+  const type = blackbox ? 'blackbox' : 'normal'
+  let reference = names[type]
+  if (reference === undefined) {
+    const name = `schema${Object.keys(references.definitions).length + 1}`
+    reference = `#/$defs/${name}`
+    // Set these first because the schema will be found again within itself
+    names[type] = reference
+    references.definitions[name] = {}
+    references.definitions[name] = toJSObj(simpleSchema, references, blackbox)
+  }
+  return { $ref: reference }
+}
 
 function toJSArray(
   ss: SimpleSchema,
   key: string,
-  fieldTypeDef: SchemaKeyDefinitionWithOneType
+  fieldTypeDef: SchemaKeyDefinitionWithOneType,
+  references: References
 ): JSONSchema7 | null {
-  const itemSchema = fieldDefToJsonSchema(ss, `${key}.$`)
+  const itemSchema = fieldDefToJsonSchema(ss, `${key}.$`, references)
   if (itemSchema == null && fieldTypeDef.blackbox !== true) return null
 
   const arrayDef: JSONSchema7 = { type: 'array' }
@@ -29,7 +65,10 @@ function toJSArray(
   return arrayDef
 }
 
-function toJsProperties(ss: SimpleSchema): {
+function toJsProperties(
+  ss: SimpleSchema,
+  references: References
+): {
   properties: Record<string, JSONSchema7>
   required: string[]
 } {
@@ -40,30 +79,41 @@ function toJsProperties(ss: SimpleSchema): {
     const fieldDef = ss.schema(key)
     if (fieldDef == null) continue
     if (fieldDef.optional !== true) required.push(key)
-    const schema = fieldDefToJsonSchema(ss, key)
+    const schema = fieldDefToJsonSchema(ss, key, references)
     if (schema != null) properties[key] = schema
   }
 
   return { properties, required }
 }
 
-function getAdditionalProperties(simpleSchema: SimpleSchema): boolean | JSONSchema7 {
+function getAdditionalProperties(
+  simpleSchema: SimpleSchema,
+  references: References
+): boolean | JSONSchema7 {
   const schema = getAdditionalPropertiesSchema(simpleSchema)
   if (schema === null) return false
-  const jsonSchema = fieldDefToJsonSchema(schema, ADDITIONAL_PROPERTY_KEY)
+  const jsonSchema = fieldDefToJsonSchema(schema, ADDITIONAL_PROPERTY_KEY, references)
   // An empty object means any type
   return jsonSchema === null || Object.keys(jsonSchema).length === 0 ? true : jsonSchema
 }
 
-function toJSObj(simpleSchema: SimpleSchema, blackbox: boolean = false): JSONSchema7 | null {
+function toJSObj(
+  simpleSchema: SimpleSchema,
+  references: References,
+  blackbox: boolean = false
+): JSONSchema7 {
   return {
     type: 'object',
-    ...toJsProperties(simpleSchema),
-    additionalProperties: blackbox || getAdditionalProperties(simpleSchema)
+    ...toJsProperties(simpleSchema, references),
+    additionalProperties: blackbox || getAdditionalProperties(simpleSchema, references)
   }
 }
 
-function fieldDefToJsonSchema(ss: SimpleSchema, key: string): JSONSchema7 | null {
+function fieldDefToJsonSchema(
+  ss: SimpleSchema,
+  key: string,
+  references: References
+): JSONSchema7 | null {
   const fieldDef = ss.schema(key)
   if (fieldDef == null) return null
 
@@ -126,11 +176,11 @@ function fieldDefToJsonSchema(ss: SimpleSchema, key: string): JSONSchema7 | null
         break
 
       case Array:
-        itemSchema = toJSArray(ss, key, fieldTypeDef)
+        itemSchema = toJSArray(ss, key, fieldTypeDef, references)
         break
 
       case Object:
-        itemSchema = toJSObj(ss.getObjectSchema(key), fieldTypeDef.blackbox)
+        itemSchema = toJSObj(ss.getObjectSchema(key), references, fieldTypeDef.blackbox)
         break
 
       case SimpleSchema.Any:
@@ -140,12 +190,15 @@ function fieldDefToJsonSchema(ss: SimpleSchema, key: string): JSONSchema7 | null
 
       default:
         if (SimpleSchema.isSimpleSchema(fieldTypeDef.type)) {
-          itemSchema = toJSObj(fieldTypeDef.type as SimpleSchema, fieldTypeDef.blackbox)
+          const subschema = fieldTypeDef.type as SimpleSchema
+          itemSchema = isInCycle(subschema)
+            ? toReference(subschema, fieldTypeDef.blackbox === true, references)
+            : toJSObj(subschema, references, fieldTypeDef.blackbox)
         } else if (
           // support custom objects
           typeof fieldTypeDef.type === 'function'
         ) {
-          itemSchema = toJSObj(ss.getObjectSchema(key), fieldTypeDef.blackbox)
+          itemSchema = toJSObj(ss.getObjectSchema(key), references, fieldTypeDef.blackbox)
         }
         break
     }
@@ -180,9 +233,16 @@ function fieldDefToJsonSchema(ss: SimpleSchema, key: string): JSONSchema7 | null
  * @returns JSONSchema Document
  */
 export function toJsonSchema(simpleSchema: SimpleSchema, id?: string): JSONSchema7 {
+  // A reference to the entire schema is `#`
+  const references: References = {
+    definitions: {},
+    names: new Map([[simpleSchema, { normal: '#' }]])
+  }
+  const schema = toJSObj(simpleSchema, references)
   return {
     ...(id != null ? { $id: id } : {}),
     $schema: jsonSchemaVersion,
-    ...toJSObj(simpleSchema)
+    ...schema,
+    ...(Object.keys(references.definitions).length > 0 ? { $defs: references.definitions } : {})
   }
 }

@@ -182,4 +182,13 @@ describe('addCleaner (#251)', function () {
     }
     expect(schema.clean({ a: 'a' })).toEqual({ a: 'a' })
   })
+
+  it('runs the cleaners of a subschema within another subschema', function () {
+    const inner = new SimpleSchema({ name: String })
+    inner.addCleaner((value) => (typeof value === 'string' ? value.toUpperCase() : undefined))
+    const schema = new SimpleSchema({ a: new SimpleSchema({ inner, name: String }) })
+    expect(schema.clean({ a: { inner: { name: 'a' }, name: 'b' } })).toEqual({
+      a: { inner: { name: 'A' }, name: 'b' }
+    })
+  })
 })
