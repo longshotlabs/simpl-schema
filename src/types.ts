@@ -151,12 +151,20 @@ export interface FunctionOptionContext {
   [prop: string]: unknown
 }
 
+export type ValidationMessage = string | GetErrorMessageFn
+export type ValidationMessages = ValidationMessage | Record<string, ValidationMessage>
+
 export interface SchemaKeyDefinitionBase extends TypeDefinitionProps {
   autoValue?: AutoValueFunction
   defaultValue?: any
   label?: string | ((this: FunctionOptionContext) => string)
   optional?: boolean | (() => boolean)
   required?: boolean | (() => boolean)
+  /**
+   * Messages for the validation errors of this field. Use an object to set a message for each error
+   * type.
+   */
+  validationMessages?: ValidationMessages
 }
 
 export interface SchemaKeyDefinitionWithOneType extends SchemaKeyDefinitionBase {
