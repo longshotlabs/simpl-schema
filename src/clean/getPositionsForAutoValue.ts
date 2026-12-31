@@ -10,12 +10,43 @@ interface GetPositionsForAutoValueProps {
   isModifier?: boolean
   isUpsert?: boolean
   mongoObject: MongoObject
+  updateKeys?: UpdateKey[]
 }
 
 interface PositionInfo {
   key: string
   operator: string | null
   position: string
+}
+
+export interface UpdateKey {
+  createsObjects: boolean
+  genericKey: string
+  key: string
+}
+
+// These do not create the parent objects of a key that does not exist
+const operatorsThatDoNotCreate = ['$unset', '$pull', '$pullAll', '$pop']
+
+/**
+ * @returns Info about each key that a MongoDB modifier updates, such as `a.0.b` for
+ *   `{ $set: { 'a.0.b': { c: 1 } } }`
+ */
+export function getUpdateKeys(mongoObject: MongoObject): UpdateKey[] {
+  const updateKeys: UpdateKey[] = []
+  for (const [operator, value] of Object.entries(mongoObject.getObject())) {
+    if (!operator.startsWith('$') || typeof value !== 'object' || value === null) continue
+    for (const key of Object.keys(value)) {
+      const genericKey = MongoObject.makeKeyGeneric(key)
+      if (genericKey === null) continue
+      updateKeys.push({
+        createsObjects: !operatorsThatDoNotCreate.includes(operator),
+        genericKey,
+        key
+      })
+    }
+  }
+  return updateKeys
 }
 
 /**
@@ -47,7 +78,8 @@ export default function getPositionsForAutoValue({
   fieldName,
   isModifier,
   isUpsert,
-  mongoObject
+  mongoObject,
+  updateKeys = []
 }: GetPositionsForAutoValueProps): PositionInfo[] {
   // Positions for this field
   const positions = mongoObject.getPositionsInfoForGenericKey(fieldName)
@@ -74,6 +106,7 @@ export default function getPositionsForAutoValue({
     return positions
   }
 
+  const isWithinUpdatedItems = isModifier === true && fieldName.split('.').includes('$')
   const parentPath = getParentOfKey(fieldName)
   const lastPart = getLastPartOfKey(fieldName, parentPath)
   const lastPartWithBraces = escapePositionPiece(lastPart).replace(/\./g, '][')
@@ -102,7 +135,7 @@ export default function getPositionsForAutoValue({
         })
       }
     })
-  } else if (parentPath.slice(-2) !== '.$') {
+  } else if (!isWithinUpdatedItems && parentPath.slice(-2) !== '.$') {
     // positions that will create parentPath
     const parentPieceCount = parentPath.split('.').length
     mongoObject.getPositionsThatCreateGenericKey(parentPath).forEach((info) => {
@@ -120,6 +153,41 @@ export default function getPositionsForAutoValue({
         })
       }
     })
+  }
+
+  // For a field within array items, add a would-be position for each item that has something
+  // else updated. We can't know which other items there are.
+  if (isWithinUpdatedItems) {
+    if (lastPart === '$') return positions
+    const parentPieceCount = parentPath.split('.').length
+    const doneKeys = new Set(positions.map((info) => info.key))
+    // MongoDB does not allow updating both a key and something within it
+    for (const { genericKey, key } of updateKeys) {
+      if (genericKey.startsWith(`${fieldName}.`)) {
+        doneKeys.add(
+          key
+            .split('.')
+            .slice(0, parentPieceCount + 1)
+            .join('.')
+        )
+      }
+    }
+    for (const { createsObjects, genericKey, key: updateKey } of updateKeys) {
+      if (!genericKey.startsWith(`${parentPath}.`)) continue
+      // An upsert might insert, and then there is no item unless the update creates it
+      if (isUpsert === true && !createsObjects) continue
+      const key = `${updateKey.split('.').slice(0, parentPieceCount).join('.')}.${lastPart}`
+      if (doneKeys.has(key)) continue
+      doneKeys.add(key)
+      positions.push({
+        key,
+        // @ts-expect-error incorrect type in mongo-object package
+        value: undefined,
+        operator: '$set',
+        position: `$set[${escapePositionPiece(key)}]`
+      })
+    }
+    return positions
   }
 
   // If we made it this far, we still want to call the autoValue

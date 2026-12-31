@@ -2,7 +2,7 @@ import { MongoObject } from 'mongo-object'
 
 import { AutoValueFunctionDetails, CustomAutoValueContext } from '../types.js'
 import AutoValueRunner from './AutoValueRunner.js'
-import getPositionsForAutoValue from './getPositionsForAutoValue.js'
+import getPositionsForAutoValue, { getUpdateKeys } from './getPositionsForAutoValue.js'
 
 /**
  * @method sortAutoValueFunctions
@@ -56,6 +56,10 @@ function setAutoValues(
 ): void {
   const sortedAutoValueFunctions = sortAutoValueFunctions(autoValueFunctions)
 
+  // Automatic values are added only to items that are already being updated,
+  // so there is no need to include the keys that we add below
+  const updateKeys = isModifier ? getUpdateKeys(mongoObject) : []
+
   sortedAutoValueFunctions.forEach((details) => {
     const { func, fieldName, closestSubschemaFieldName, subschemaFieldNames } = details
     const avRunner = new AutoValueRunner({
@@ -72,7 +76,8 @@ function setAutoValues(
       fieldName,
       isModifier,
       isUpsert,
-      mongoObject
+      mongoObject,
+      updateKeys
     })
 
     // Run the autoValue function once for each place in the object that
