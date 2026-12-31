@@ -1,4 +1,4 @@
-import { MongoObject } from 'mongo-object'
+import { escapePositionPiece, MongoObject } from 'mongo-object'
 
 import { getLastPartOfKey, getParentOfKey } from '../utility/index.js'
 
@@ -63,14 +63,17 @@ export default function getPositionsForAutoValue({
       // @ts-expect-error incorrect type in mongo-object package
       value: undefined,
       operator: isModifier === true ? '$set' : null,
-      position: isModifier === true ? `$set[${fieldName}]` : fieldName
+      position:
+        isModifier === true
+          ? `$set[${escapePositionPiece(fieldName)}]`
+          : escapePositionPiece(fieldName)
     })
     return positions
   }
 
   const parentPath = getParentOfKey(fieldName)
   const lastPart = getLastPartOfKey(fieldName, parentPath)
-  const lastPartWithBraces = lastPart.replace(/\./g, '][')
+  const lastPartWithBraces = escapePositionPiece(lastPart).replace(/\./g, '][')
   const parentPositions = mongoObject.getPositionsInfoForGenericKey(parentPath)
 
   if (parentPositions.length > 0) {
@@ -94,11 +97,8 @@ export default function getPositionsForAutoValue({
     mongoObject.getPositionsThatCreateGenericKey(parentPath).forEach((info) => {
       // Only a modifier has these. The parent is generic, but the new key must be specific.
       const specificParentPath = info.key.split('.').slice(0, parentPieceCount).join('.')
-      // MongoObject can't set a value for a key that has an array filter, such as `a.$[b].c`
-      if (specificParentPath.includes('[')) return
-
       const key = `${specificParentPath}.${lastPart}`
-      const wouldBePosition = `$set[${key}]`
+      const wouldBePosition = `$set[${escapePositionPiece(key)}]`
       if (positions.find((item) => item.position === wouldBePosition) == null) {
         positions.push({
           key,
@@ -119,7 +119,7 @@ export default function getPositionsForAutoValue({
       // @ts-expect-error incorrect type in mongo-object package
       value: undefined,
       operator: '$set',
-      position: `$set[${fieldName}]`
+      position: `$set[${escapePositionPiece(fieldName)}]`
     })
   }
 
