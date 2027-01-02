@@ -1,11 +1,12 @@
 import { SimpleSchema } from '../SimpleSchema.js'
 import { ValidatorContext } from '../types.js'
+import { calculatingOperators } from '../utility/index.js'
 
 function allowedValuesValidator(this: ValidatorContext): undefined | true | string {
   if (!this.valueShouldBeChecked) return
 
-  // The numbers in a $bit operator are not the new value of the field
-  if (this.operator === '$bit') return
+  // We don't know the new value when an operator such as $inc calculates it
+  if (calculatingOperators.has(this.operator)) return
 
   const { allowedValues } = this.definition
   if (allowedValues == null) return
