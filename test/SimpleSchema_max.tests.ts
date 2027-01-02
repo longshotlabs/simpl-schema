@@ -207,7 +207,7 @@ describe('SimpleSchema - max', function () {
     })
   })
 
-  describe('modifier with $set or $inc', function () {
+  describe('modifier with $set, $inc, or $mul', function () {
     it('string', function () {
       expectErrorLength(
         testSchema,
@@ -321,6 +321,16 @@ describe('SimpleSchema - max', function () {
         {
           $inc: {
             maxZero: 5
+          }
+        },
+        { modifier: true }
+      ).toEqual(0)
+
+      expectErrorLength(
+        testSchema,
+        {
+          $mul: {
+            minMaxNumber: 30
           }
         },
         { modifier: true }

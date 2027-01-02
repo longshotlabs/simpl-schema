@@ -1,5 +1,6 @@
 import { SimpleSchema } from '../../SimpleSchema.js'
 import { SchemaKeyDefinition, ValidationErrorResult } from '../../types.js'
+import { calculatingOperators } from '../../utility/index.js'
 
 export default function checkNumberValue(
   def: SchemaKeyDefinition,
@@ -15,9 +16,12 @@ export default function checkNumberValue(
     }
   }
 
-  // Assuming we are not incrementing, is the value less than the maximum value?
+  // We don't know the new value when an operator such as $inc calculates it
+  const isValueKnown = !calculatingOperators.has(op)
+
+  // If we know the new value, is it less than the maximum value?
   if (
-    op !== '$inc' &&
+    isValueKnown &&
     def.max !== null &&
     (def.exclusiveMax === true ? (def.max as number) <= value : (def.max as number) < value)
   ) {
@@ -30,9 +34,9 @@ export default function checkNumberValue(
     }
   }
 
-  // Assuming we are not incrementing, is the value more than the minimum value?
+  // If we know the new value, is it more than the minimum value?
   if (
-    op !== '$inc' &&
+    isValueKnown &&
     def.min !== null &&
     (def.exclusiveMin === true ? (def.min as number) >= value : (def.min as number) > value)
   ) {

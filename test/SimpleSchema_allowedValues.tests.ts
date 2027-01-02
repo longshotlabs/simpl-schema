@@ -506,6 +506,41 @@ describe('SimpleSchema - allowedValues', function () {
     })
   })
 
+  describe('modifier with $inc or $mul', function () {
+    // Should not be invalid because we don't know what we're starting from
+    for (const operator of ['$inc', '$mul']) {
+      it(`${operator} by a number that is not allowed as a value`, function () {
+        expectErrorLength(
+          testSchema,
+          { [operator]: { allowedNumbers: 4 } },
+          { modifier: true }
+        ).toEqual(0)
+
+        expectErrorLength(
+          testSchema,
+          { [operator]: { 'allowedNumbersSet.0': 4 } },
+          { modifier: true }
+        ).toEqual(0)
+      })
+
+      it(`${operator} by a number that is not an integer`, function () {
+        expectErrorLength(
+          testSchema,
+          { [operator]: { allowedNumbers: 1.5 } },
+          { modifier: true }
+        ).toEqual(1)
+      })
+
+      it(`${operator} by something other than a number`, function () {
+        expectErrorLength(
+          testSchema,
+          { [operator]: { allowedNumbers: 'wrong' } },
+          { modifier: true }
+        ).toEqual(1)
+      })
+    }
+  })
+
   describe('getAllowedValuesForKey', function () {
     it('works', function () {
       const allowedValues = ['a', 'b']

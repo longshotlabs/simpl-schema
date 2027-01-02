@@ -800,6 +800,8 @@ _Can also be a function that returns the min/max value_
 
 You can alternatively provide a function that takes no arguments and returns the appropriate minimum or maximum value. This is useful, for example, if the minimum Date for a field should be "today".
 
+In an update document, `min` and `max` are not checked for `$inc` and `$mul` because the result depends on the current value of the field.
+
 ### minLength/maxLength
 
 _Can also be a function that returns the min/max length_
@@ -833,6 +835,8 @@ Define the minimum or maximum array length. Used only when type is `Array`.
 _Can also be a function that returns the array or the `Set` of allowed values_
 
 An array or a `Set` of values that are allowed. A key will be invalid if its value is not one of these.
+
+In an update document, this is not checked for `$inc` and `$mul` because the result depends on the current value of the field.
 
 You can use `schema.getAllowedValuesForKey(key)` to get the allowed values array for a key.
 
@@ -1142,7 +1146,7 @@ This works only when calling `validate` on a `SimpleSchema` instance. A validati
 
 ### Validating Bitwise Updates
 
-In the `$bit` operator of a modifier, the value for each field must be an object with one or more of the keys `and`, `or`, and `xor`, such as `{ $bit: { flags: { or: 4 } } }`. The values must be integers, and the type of the field must be `Number`, `SimpleSchema.Integer`, or a class for integers such as `Long`. As with `$inc`, `min` and `max` are not checked because the result depends on the current value of the field. `allowedValues` is not checked, either.
+In the `$bit` operator of a modifier, the value for each field must be an object with one or more of the keys `and`, `or`, and `xor`, such as `{ $bit: { flags: { or: 4 } } }`. The values must be integers, and the type of the field must be `Number`, `SimpleSchema.Integer`, or a class for integers such as `Long`. As with `$inc` and `$mul`, `min`, `max`, and `allowedValues` are not checked because the result depends on the current value of the field.
 
 ### Validation Options
 

@@ -155,6 +155,7 @@ export function looksLikeModifier(
 }
 
 export { bitOperations } from './bitOperator.js'
+export { calculatingOperators } from './calculatingOperators.js'
 export { clone } from './clone.js'
 export { humanize } from './humanize.js'
 export { createMongoObject } from './createMongoObject.js'
